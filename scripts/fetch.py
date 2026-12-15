@@ -28,7 +28,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import fcntl
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import afm_sources as S  # noqa: E402
@@ -42,15 +45,19 @@ def read_ledger(lp):
 
 def add_to_ledger(lp, entry):
     """Lock, re-read and merge, so fetches running side by side never drop each other's entries."""
-    with open(lp + ".lock", "w") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+    with open(lp + ".lock", "a+b") as lk:
+        if os.name == "nt":
+            lk.seek(0)
+            msvcrt.locking(lk.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(lk, fcntl.LOCK_EX)
         have = read_ledger(lp)
         have[entry["key"]] = entry
         tmp = lp + ".tmp"
         with open(tmp, "w") as f:
             json.dump(list(have.values()), f, indent=1)
         os.replace(tmp, lp)
-        fcntl.flock(lk, fcntl.LOCK_UN)
+        # Closing the descriptor releases the lock on both platforms.
     return have
 
 
@@ -166,6 +173,8 @@ def whole(path, kind):
 
 
 def _download(url, dest, max_mb):
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise S.SourceError("Expected a web media URL")
     req = urllib.request.Request(url, headers={"User-Agent": S.UA, "Accept": "*/*"})
     h = hashlib.sha256()
     n = 0
@@ -182,6 +191,10 @@ def _download(url, dest, max_mb):
                 b = r.read(1 << 20)
                 if not b:
                     break
+                if n + len(b) > max_mb * 2 ** 20:
+                    f.close()
+                    os.remove(tmp)
+                    raise S.SourceError(f"Download exceeds {max_mb} MB")
                 f.write(b)
                 h.update(b)
                 n += len(b)
@@ -216,6 +229,7 @@ def main():
     ap.add_argument("--refresh", action="store_true", help="download again even if the ledger has it")
     a = ap.parse_args()
 
+    missing = []
     if a.source and a.id:
         recs = [direct_record(a.source, a.id, a.kind)]
     elif a.results and a.numbers:
@@ -230,6 +244,7 @@ def main():
     os.makedirs(a.dir, exist_ok=True)
     lp = os.path.join(a.dir, "ledger.json")
     have = read_ledger(lp)
+    succeeded = 0
     for rec in recs:
         try:
             if rec.get("media") is None or rec["source"] in S.ALWAYS_RESOLVE:
@@ -254,6 +269,7 @@ def main():
         folder = os.path.join(a.dir, key)
         os.makedirs(folder, exist_ok=True)
         if key in have and os.path.exists(have[key]["file"]) and not a.refresh:
+            succeeded += 1
             print(f"= {key} already here: {have[key]['file']}")
             continue
         url = rec["media"]
@@ -265,24 +281,29 @@ def main():
             print(f"✗ {key}: {e}")
             continue
         final = os.path.join(folder, key + ext_for(url, ctype, rec["kind"]))
-        os.replace(tmpname, final)
-        bad = whole(final, rec["kind"])
+        staging = tmpname + ".pending" + os.path.splitext(final)[1]
+        os.replace(tmpname, staging)
+        bad = whole(staging, rec["kind"])
         if bad:
-            os.remove(final)
+            os.remove(staging)
             print(f"✗ {key}: the download is incomplete ({bad}); try again later, or fetch it from its page")
             continue
+        os.replace(staging, final)
         entry = {"key": key, "file": final, "kind": rec["kind"], "source": rec["source"],
                  "library": S.NAMES[rec["source"]], "id": rec["id"], "title": rec["title"], "date": rec["date"],
                  "page": rec["page"], "media": url, "rights": rec["rights"], "credit": rec["credit"],
                  "accepted_claim": claimed, "retrieved": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                  "bytes": n, "sha256": sha}
         have = add_to_ledger(lp, entry)
+        succeeded += 1
         lic = rec["rights"].get("licence")
         need = {"by": "credit it", "by-sa": "credit it; the film takes the same licence",
                 "nc": "credit it; not for promotion or paid work"}.get(st)
         print(f"✓ {key}: {n / 2**20:.1f} MB → {final}  [{st}{' ' + lic if lic else ''}: "
               f"{need or rec['rights']['basis'][:90]}]")
     print(f"ledger: {lp} ({len(read_ledger(lp))} items)")
+    if succeeded != len(recs) or not recs or (a.numbers and missing):
+        sys.exit("One or more selections failed. Check the ledger before cutting.")
 
 
 if __name__ == "__main__":

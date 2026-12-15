@@ -15,8 +15,7 @@ Notes from making films out of other people's footage. None of this is a rule; e
 
 ## Choosing shots
 
-- Prefer footage with life in it: motion, light changing, something growing or breaking. A held
-  photograph reads as dead; give stills a slow move (the scripts do this by default).
+- Prefer footage with life in it: motion, light changing, something growing or breaking. Hold a photograph perfectly still when waiting matters. Set `to` equal to `frame` to disable drift.
 - Look for shapes and directions that rhyme across shots: a circle to a circle, a fall to a fall,
   light entering from the same side. Graphic matches are how unrelated footage becomes one world.
 - Wonder shots (microscopy, time-lapse, slow motion of real events) earn their length. Hold them

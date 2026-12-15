@@ -75,7 +75,8 @@ def frame_at(src, t, w=None):
     vf = "scale='trunc(iw*sar/2)*2':ih,setsar=1"
     if w:
         vf += f",scale={w}:-2:flags=lanczos"
-    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", src, "-frames:v", "1", "-vf", vf,
+    seek = [] if str(src).lower().endswith(IMAGE_EXT) else ["-ss", f"{t:.3f}"]
+    out = subprocess.run(["ffmpeg", "-v", "error", *seek, "-i", src, "-frames:v", "1", "-vf", vf,
                           "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True).stdout
     return cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR) if out else None
 

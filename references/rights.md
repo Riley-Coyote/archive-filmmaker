@@ -59,11 +59,11 @@ description is the norm). `check.py credits` writes:
 
 - a full list with every item's page and licence link (for the post, the description, or a
   credits page),
-- an **End credits** block to put on the closing card as it is: one line per licensed item, the
+- an **End credits** block for the closing card with one line per licensed item, the
   public-domain libraries in one line, and the film's own licence if share-alike requires one,
 - a one-line caption for the post.
 
-Credits go at the end of the film. If the film's length is fixed (a 2:30 film, say), budget the
+Put required credits at the end of the film. Courtesy credits for public-domain libraries can stay in the accompanying document. If the film's length is fixed (a 2:30 film, say), budget the
 end card's seconds in the treatment: one licensed line is readable in about 1.5 s, a card of
 six in about 5 s. Credits can also scroll, or a short card can say "Full credits in the
 description" when the post itself carries the complete list with links.

@@ -34,7 +34,7 @@ One JSON file describes the film. Paths are relative to the file's folder.
 ```
 
 - `key` — a ledger key (what `fetch.py` printed). Use this; `check.py rights` needs it.
-- `file` — a bare path. Allowed for tests; `check.py rights` fails on it.
+- `file` — a bare path. For new material made for this production, include `"made"` describing its origin and `"credit"` giving its credit. Never use these fields to bypass a missing archive receipt. Undeclared files fail rights checks.
 - `prep` (video) — `none`, `ivtc` (29.97 film transfers: field match + decimate back to 24),
   `deinterlace`, `decimate`.
 - `denoise` — hqdn3d strength, 0–3. 1–2 is plenty.
