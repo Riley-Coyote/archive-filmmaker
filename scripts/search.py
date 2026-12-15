@@ -102,8 +102,7 @@ def main():
     for s, e in errors.items():
         print(f"!! {S.NAMES[s]}: {e}", file=sys.stderr)
     if not shown and errors and os.path.exists(a.out):
-        print(f"nothing found and {len(errors)} library error(s): kept the previous {a.out}")
-        return
+        sys.exit(f"No results. Kept the previous {a.out}. Do not use its old item numbers for this search.")
     with open(a.out, "w") as f:
         json.dump(shown, f, indent=1)
     print(f"saved {len(shown)} records to {a.out}.  PD/CC0 = free; BY = credit it; SA = credit it, and the film "

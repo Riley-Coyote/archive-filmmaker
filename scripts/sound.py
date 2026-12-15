@@ -32,7 +32,7 @@ def decode(path, t0, dur, rate, af=None, mono=False):
     if af:
         cmd += ["-af", af]
     cmd += ["-f", "f32le", "-"]
-    raw = subprocess.run(cmd, capture_output=True).stdout
+    raw = subprocess.run(cmd, stdout=subprocess.PIPE, check=True).stdout
     a = np.frombuffer(raw, np.float32).copy()
     return a if mono else a.reshape(-1, 2)
 
@@ -40,7 +40,7 @@ def decode(path, t0, dur, rate, af=None, mono=False):
 def through(x, rate, af):
     """Run a numpy stereo buffer through an ffmpeg audio filter."""
     r = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate), "-ac", "2", "-i", "-",
-                        "-af", af, "-f", "f32le", "-"], input=x.astype(np.float32).tobytes(), capture_output=True)
+                        "-af", af, "-f", "f32le", "-"], input=x.astype(np.float32).tobytes(), stdout=subprocess.PIPE, check=True)
     y = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
     out = np.zeros_like(x)
     out[:min(len(x), len(y))] = y[:len(x)]
@@ -167,8 +167,10 @@ def main():
 
     def put(buf, x, at):
         s0 = int(round(at * rate))
-        if s0 >= n:
-            return
+        if s0 < 0:
+            x, s0 = x[-s0:], 0
+        if s0 >= n or not len(x):
+            sys.exit(f"Sound at {at}s falls outside the film.")
         x = x[:n - s0]
         buf[s0:s0 + len(x)] += x
 
@@ -204,14 +206,13 @@ def main():
         src = sources[c["src"]]
         x = decode(src.path, float(c["in"]), float(c["dur"]), rate, c.get("af"))
         if not len(x):
-            print(f"!! clip {c['src']} at {c['in']}: no audio decoded")
-            continue
+            sys.exit(f"No audio from {src.path} at {c['in']}")
         x = fades(x * 10 ** (float(c.get("gain", 0)) / 20), rate, float(c.get("fade_in", 0.02)), float(c.get("fade_out", 0.05)))
         c_at = when(c, "at", shots, fps)
         put(voice, x, c_at)
         if c.get("duck", True):
             s0 = int(round(c_at * rate))
-            held[s0:s0 + len(x)] = True
+            held[max(0,s0):s0 + len(x)] = True
         print(f"clip  {c['src']} {c['in']}–{float(c['in']) + float(c['dur']):.2f} @ {c_at:.2f}–{c_at + float(c['dur']):.2f}s")
 
     if duck and held.any():
@@ -242,6 +243,8 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         raw = os.path.join(td, "raw.wav")
         pk = float(np.max(np.abs(mix))) if len(mix) else 0
+        if not np.isfinite(pk) or pk == 0:
+            sys.exit("Empty mix. Add a playable sound source or choose an intentionally silent cut.")
         if pk > 0.98:
             mix *= 0.98 / pk
         sub = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", "2", "-i", "-",

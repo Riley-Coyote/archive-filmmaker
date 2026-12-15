@@ -95,13 +95,13 @@ def _get(url: str, *, headers: dict | None = None, timeout: int = 60, tries: int
                 wait = float(e.headers.get("Retry-After") or 0) or 2.0 * (i + 1) ** 2
                 time.sleep(min(wait, 30))
                 continue
-            raise SourceError(f"{e.code} {e.reason} for {url[:120]}") from None
+            raise SourceError(f"{e.code} {e.reason} for {urllib.parse.urlsplit(url).hostname}") from None
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
             last = e
             if i < tries - 1:
                 time.sleep(2.0 * (i + 1))
                 continue
-    raise SourceError(f"{type(last).__name__}: {last} for {url[:120]}")
+    raise SourceError(f"{type(last).__name__}: {last} for {urllib.parse.urlsplit(url).hostname}")
 
 
 def _q(params: dict) -> str:

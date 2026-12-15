@@ -101,6 +101,8 @@ def load(path):
             w, h = info["display"]
             sources[name] = Source(name, p, "video", w, h, info.get("fps", 0), info.get("duration", 0),
                                    s.get("prep", "none"), float(s.get("denoise", 0)), ledger=entry)
+    if not cut.get("shots") or not 0 < fps <= 240:
+        sys.exit("The cut needs shots and a valid frame rate.")
     shots, f = [], 0
     for i, d in enumerate(cut["shots"]):
         if "black" in d and "src" not in d:
@@ -112,6 +114,10 @@ def load(path):
             sys.exit(f"shot {i + 1}: {d['src']} is sound only; use it in the sound section")
         n = int(round(float(d["dur"]) * fps))
         dis = int(round(float(d.get("dissolve", 0)) * fps)) if i < len(cut["shots"]) - 1 else 0
+        if n < 1 or dis < 0 or dis + (shots[-1].dis if shots else 0) >= n:
+            sys.exit(f"Shot {i+1}: duration must exceed its combined dissolves.")
+        if src is None and "black" not in d:
+            sys.exit(f"Shot {i+1}: missing source. Use black for an intentional black card.")
         shots.append(Shot(i, d, src, n, dis))
     for i, s in enumerate(shots):
         s.f0 = f
@@ -192,7 +198,6 @@ class Reader:
             self.sw, self.sh = src.w, src.h
             tin = float(d.get("in", 0))
             n_total = shot.n
-            need = (n_total / fps) * speed + 0.5
             pre = 0.6 if src.prep in ("ivtc", "decimate") else 0.0
             ss = max(0.0, tin - pre)
             pre = tin - ss
@@ -205,7 +210,7 @@ class Reader:
                 chain.append(f"hqdn3d={dn}:{dn}:{dn * 2.5}:{dn * 2.5}")
             chain.append(f"trim=start={pre:.4f},setpts=PTS-STARTPTS")
             if d.get("reverse"):
-                chain.append(f"trim=duration={need:.4f},reverse,setpts=PTS-STARTPTS")
+                chain.append(f"trim=duration={n_total / fps * speed:.6f},reverse,setpts=PTS-STARTPTS")
             chain.append(f"setpts=PTS/{speed}")
             blend = d.get("blend", speed < 0.999)
             if blend and speed < 0.999:
@@ -213,7 +218,7 @@ class Reader:
             else:
                 chain.append(f"fps={fps}")
             chain += vf_grade
-            cmd = ["ffmpeg", "-v", "error", "-ss", f"{ss:.4f}", "-i", src.path, "-t", f"{need + pre + 1:.3f}",
+            cmd = ["ffmpeg", "-v", "error", "-ss", f"{ss:.4f}", "-i", src.path, "-t", f"{n_total / fps + 1:.3f}",
                    "-an", "-vf", ",".join(chain), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=10 ** 7)
             self.fsize = self.sw * self.sh * 3
@@ -568,7 +573,7 @@ def cmd_plan(cut, fps, sources, shots, base):
             if float(t.get("dur", 3)) < need:
                 warn.append(f"shot {s.i + 1}: \"{t['say'][:30]}\" is on for {t.get('dur', 3)}s; {words} words read in about {need:.1f}s")
     for src in sources.values():
-        if src.ledger is None:
+        if src.ledger is None and not cut["sources"][src.name].get("made"):
             warn.append(f"source {src.name} is a bare file, not from the ledger: check.py rights will flag it")
     target = cut.get("length")
     if target and abs(total / fps - float(target)) > 0.5:
@@ -621,7 +626,7 @@ def cmd_render(cut, fps, sources, shots, base, fmt, only, crf, maxrate, outdir):
     lst = os.path.join(outdir, "join.txt")
     with open(lst, "w") as f:
         for p in files:
-            f.write(f"file '{os.path.abspath(p)}'\n")
+            f.write("file '" + os.path.basename(p) + "'\n")
     pic = os.path.join(base, f"picture_{fmt}.mp4")
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy",
                         "-movflags", "+faststart", pic + ".tmp.mp4"])

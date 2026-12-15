@@ -1,66 +1,87 @@
-# Archive filmmaker
+# Archive Filmmaker
 
-A skill for Claude that makes real films from open archives. Claude searches seventeen libraries for public-domain and openly licensed footage, photographs and sound, checks the rights on every item, then cuts, grades and scores the film with ffmpeg and writes its credits. Nothing is generated.
+Make a short film from real footage, photographs and sound with Claude or Codex. You can start with a script, a feeling, or a single request.
 
-![Eight frames from a reel cut with the skill: tape reels, a drawn neuron, an egg cell dividing, a root growing, a snowflake, a crystal face, a radiolarian, a raft of bubbles](docs/reel.jpg)
+> Find me something real that will stay with me long after the film ends.
 
-<sub>Frames from a reel cut with this skill. Footage credits are at the end.</sub>
+Archive Filmmaker searches across 17 collections, follows clues in the records and cuts a film from what it finds. You get a playable MP4 and credits with links back to the originals.
 
-## Install
+![Eight frames from an archive film showing tape reels, a neuron, a dividing cell, a root, a snowflake, a crystal, a radiolarian and bubbles](docs/reel.jpg)
 
-### In Claude (web or desktop)
+<sub>[Sources for the frames above](#credits)</sub>
 
-1. Download **[archive-filmmaker.zip](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip)**.
-2. Open **Plugins** in the sidebar, choose **Add → Upload plugin** and pick the zip. In the older layout it's **Customize → Skills → + → Upload a skill**.
-3. In **Settings → Capabilities**, keep code execution on and turn on network egress, so Claude can reach the libraries. On Team and Enterprise plans an owner controls this.
+## Get the skill
 
-### In Claude Code
+[Download the latest stable ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [All releases](https://github.com/Riley-Coyote/archive-filmmaker/releases)
 
-```sh
-git clone https://github.com/Riley-Coyote/archive-filmmaker ~/.claude/skills/archive-filmmaker
-pip install numpy opencv-python-headless pillow
-```
+This page describes the 1.1 beta. The stable 1.0 release requires manual dependency setup and lacks the new preview workflow. To try this version before release, [build the ZIP from this checkout](#testing-this-version).
 
-It needs Python 3.9 or later and ffmpeg built with libx264. `faster-whisper` is optional, for transcribing old narration.
+**[Claude on the web or desktop](https://support.claude.com/en/articles/12512180-use-skills-in-claude)**
 
-## Use it
+1. Download the ZIP above and leave it zipped.
+2. Open **Plugins → Add → Upload plugin** and choose the ZIP. If you see **Customize** instead, use **Skills → + → Create skill → Upload a skill**.
+3. Enable code execution and file creation. Allow network access so the skill can reach the archives. Your workspace administrator may control these settings.
 
-Ask for a film. Claude usually reaches for the skill on its own when a request calls for archive footage:
+**[Claude Code](https://code.claude.com/docs/en/skills) or [Codex](https://developers.openai.com/codex/skills/)**
 
-- "Make a 60-second film about memory from public-domain archive footage, wide for X."
-- "Cut a 20-second vertical teaser from 1950s science films, using the narrator's own words."
-- "Find time-lapse footage of seeds growing, check the rights, and show me contact sheets before you cut anything."
+Unzip the download and place the whole `archive-filmmaker` folder in the directory for your app. Keep one copy enabled. The file inside the folder should be named `SKILL.md`.
+
+| App | Personal skills directory |
+| --- | --- |
+| Claude Code | `~/.claude/skills/` |
+| Codex | `~/.agents/skills/` |
+
+Open a new chat and ask for a film. If you already have the skill, save your projects separately and replace the old skill folder with the new one.
+
+## Make your first cut
+
+Copy this into your chat or bring your own idea.
+
+> Use Archive Filmmaker to make a 30-second film about the moment a train pulls away. Stay with the people on the platform. Let the sound of the train keep going after it disappears.
+
+You can ask to see the source material first, give the editor free rein, or come back with a note.
+
+> Keep the opening. Try two endings. In one, let the platform go quiet. In the other, bring the station announcement back over black.
+
+Each preview and finished cut gets its own folder. You can go back to the earlier ending. If you plan to use the film in an ad or client project, say so at the start so the editor can exclude noncommercial sources.
+
+## What you need
+
+**No API key is required to start.** You need a chat environment that can run Python and FFmpeg, write local files and reach the archives. A chat that can only generate text can help plan a film but cannot render one.
+
+For local use, Python 3.12 is a good starting point. On the first edit, the assistant checks the tools and can set up a private environment using pip or uv. It uses an existing FFmpeg when available and can install a private copy on supported platforms. Optional audio analysis and transcription require extra downloads. See [setup and troubleshooting](references/runtime.md).
 
 ## How it works
 
-1. **Brief.** Starts from what people should feel at the end, then writes the beats, the length and the formats: wide, square or vertical.
-2. **Source.** Searches the libraries in several phrasings, fetches only what it's allowed to cut, and makes contact sheets to choose from.
-3. **Cut.** Writes a cut list of shots, framing, speed, grade and text, checks it as full-size stills, then renders each format.
-4. **Sound.** Builds the track from the archive's own sound: old narration, machines, held notes from 78 rpm records, mastered to a loudness target.
-5. **Deliver.** Checks loudness, frames and rights, then writes the end credits and the caption for the post.
+- **Find the story.** [Scout](scripts/scout.py) searches several phrases at once, groups duplicate results and keeps links to the records. The [story guide](references/story.md) helps the editor follow details across collections.
+- **Choose the shots.** [Selects](scripts/selects.py) samples scenes and creates contact sheets with timecodes. It can find compositions with similar light and edges across different reels.
+- **Build the sound.** A fragment of a record can become a sustained score. The optional [audio tools](references/hearing.md) help compare passages, map a mix and check speech. The pictures come from archival material. A synthetic narrator is optional, requested explicitly and credited.
+- **Revise the cut.** [Make](scripts/make.py) reuses unchanged shots, rebuilds affected dissolves and checks the finished file for missing frames and mismatched sound. Each version includes a review sheet, a timeline, source records and credits. Keep the project and its footage together for future edits.
 
-`SKILL.md` is the guide Claude follows. The scripts in `scripts/` do the mechanical work around ffmpeg: `search.py` and `fetch.py` (sourcing), `look.py` and `listen.py` (contact sheets, scene cuts, transcripts, held notes), `cut.py` (the picture), `sound.py` (the mix), `deliver.py` and `check.py` (delivery, rights, credits). `references/` holds the cut-list format, craft notes, platform formats, the rights table and each library's API details.
+See [SKILL.md](SKILL.md) for the complete workflow and [the timeline format](references/cutlist.md) for manual editing.
 
-## Rights
+## Rights and credits
 
-| In the results | What the skill does |
-|---|---|
-| Public domain, CC0 | Free to cut. |
-| CC BY | Credited on the end card. |
-| CC BY-SA | Credited, and the film carries the same licence. |
-| CC BY-NC | Credited. Fine for art films, never for ads or paid work. |
-| Claimed public domain (`PD?`) | An uploader's word, not the library's. Fetched only after Claude has looked at the item and judged it. |
-| No derivatives, all rights reserved | Never fetched. |
+Each download has a record in `footage/ledger.json` with its source, rights statement, credit and checksum. The build checks those records against the files and writes a credits document. Review the original item pages and the finished cut before publishing. A catalogue entry can miss third-party music, photos or other material inside a film.
 
-Every download is logged in `footage/ledger.json` with its library, page, file URL, rights statement, licence, retrieval time and checksum. `check.py rights` must pass before a film is posted, and `check.py credits` writes the end credits. Rights cover copyright only: read `references/rights.md` before using footage in promotion.
+| Source label | How the skill handles it |
+| --- | --- |
+| Public domain or CC0 | Keeps a source record and courtesy credit. |
+| CC BY | Includes attribution and licence details in the credits. |
+| CC BY-SA | Flags attribution and share-alike requirements. |
+| CC BY-NC | Excludes it from cuts marked commercial. |
+| Uploader claims such as `PD?` | Requires a separate review before downloading. |
+| No derivatives, restricted or unclear | Skips the item. |
+
+Check [the rights guide](references/rights.md) for licence combinations and use in promotion.
 
 ## Libraries
 
 Wikimedia Commons, Europeana, Internet Archive, Library of Congress, Smithsonian, Rijksmuseum, The Met, New York Public Library, NASA, NASA Scientific Visualization Studio, National Gallery of Art, Art Institute of Chicago, Cleveland Museum of Art, Wellcome Collection, DVIDS, Openverse, Freesound.
 
-## Keys
+## Optional keys
 
-All free, set as environment variables. Searches across all libraries skip any whose key isn't set, and say which.
+Set these as environment variables if you need a particular collection or a higher request limit. Searches across all libraries skip services that require a missing key.
 
 | Variable | For | Where to get it |
 |---|---|---|
@@ -72,9 +93,24 @@ All free, set as environment variables. Searches across all libraries skip any w
 | `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` | Openverse (anonymous searches get throttled) | Register a free app: see `references/sources.md` |
 | `EUROPEANA_API_KEY` | Europeana (optional; the demo key works for light use) | Europeana's API pages |
 
+## Testing this version
+
+From the repository root, make an uploadable ZIP of the current commit. The command includes the skill and licence and leaves out the repository artwork and tests.
+
+```sh
+git archive --format=zip --prefix=archive-filmmaker/ -o ../archive-filmmaker.zip HEAD SKILL.md LICENSE agents assets references scripts
+```
+
+To run the offline export tests after initial setup, use the following commands from the repository root.
+
+```sh
+python3 scripts/afm.py setup
+python3 -m unittest discover -s tests -v
+```
+
 ## Credits
 
-Frames above: *On Guard! The Story of SAGE* (about 1956), *Development of a Salamander* (1920s) and *Growing Things: A Film Lesson in "Nature Study"* (1928), Internet Archive, Prelinger collection; *Crystals* (1958), Internet Archive; drawings by Santiago Ramón y Cajal (about 1900) and Ernst Haeckel (1904), Wikimedia Commons. All public domain.
+The frames above come from *On Guard! The Story of SAGE* (about 1956), *Development of a Salamander* (1920s) and *Growing Things: A Film Lesson in "Nature Study"* (1928), Internet Archive, Prelinger collection, *Crystals* (1958), Internet Archive, and drawings by Santiago Ramón y Cajal (about 1900) and Ernst Haeckel (1904), Wikimedia Commons. All public domain.
 
 The Inter typeface in `assets/fonts` is by Rasmus Andersson, under the SIL Open Font License (`assets/fonts/OFL.txt`).
 

@@ -26,55 +26,88 @@ PLATFORMS = {
 }
 
 
-def info(path):
-    j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
-                                  capture_output=True, text=True).stdout or "{}")
-    v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), {})
-    return float(j.get("format", {}).get("duration", 0) or 0), v
+def stream(path, kind):
+    data = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", path],
+                          capture_output=True, text=True)
+    if data.returncode:
+        sys.exit(f"Cannot probe {path}: {data.stderr.strip()}")
+    for s in json.loads(data.stdout)["streams"]:
+        if s.get("codec_type") == kind and not s.get("disposition", {}).get("attached_pic"):
+            try:
+                if float(s["duration"]) > 0:
+                    return s
+            except (KeyError, ValueError, TypeError):
+                pass
+    sys.exit(f"Missing {kind} stream or unknown duration in {path}.")
 
 
-def mux(pic, snd, out, vcodec):
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", pic, "-i", snd, "-map", "0:v:0", "-map", "1:a:0"] + vcodec + [
-        "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-shortest", "-movflags", "+faststart", out + ".tmp.mp4"]
+def encode(picture, sound, out, codec):
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", picture]
+    if sound:
+        cmd += ["-i", sound]
+    cmd += ["-map", "0:V:0"] + codec
+    if sound:
+        cmd += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
+    cmd += ["-movflags", "+faststart", out]
     if subprocess.run(cmd).returncode:
-        sys.exit("mux failed")
-    os.replace(out + ".tmp.mp4", out)
+        sys.exit("Could not encode the film.")
 
 
 def main():
+    import tempfile
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--picture", required=True)
-    ap.add_argument("--sound", required=True)
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--sound")
+    group.add_argument("--silent", action="store_true")
     ap.add_argument("--out", required=True)
     ap.add_argument("--platform", default="none", choices=sorted(PLATFORMS))
     ap.add_argument("--max-mb", type=float)
     ap.add_argument("--max-seconds", type=float)
-    ap.add_argument("--poster", type=float, help="also save a still at this time as the poster frame")
+    ap.add_argument("--poster", type=float)
     a = ap.parse_args()
-
-    p = PLATFORMS[a.platform]
-    max_s = a.max_seconds or p["seconds"]
-    max_mb = a.max_mb or p["mb"]
-    dur, v = info(a.picture)
-    if max_s and dur > max_s + 0.05:
-        sys.exit(f"the picture is {dur:.1f}s; {a.platform} takes {max_s}s ({p['note']}). Cut it down in the cut list, "
-                 f"or deliver a separate short version.")
-    copy = v.get("codec_name") == "h264" and v.get("pix_fmt") == "yuv420p"
-    mux(a.picture, a.sound, a.out, ["-c:v", "copy"] if copy else
-        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-profile:v", "high"])
-    size = os.path.getsize(a.out) / 2 ** 20
-    if max_mb and size > max_mb:
-        kbps = int((max_mb * 0.95 * 8 * 1024) / dur - 330)
-        print(f"{size:.0f} MB is over {max_mb} MB: re-encoding the picture at {kbps} kb/s")
-        mux(a.picture, a.sound, a.out, ["-c:v", "libx264", "-preset", "veryfast", "-b:v", f"{kbps}k",
-                                         "-maxrate", f"{int(kbps * 1.5)}k", "-bufsize", f"{kbps * 3}k",
-                                         "-pix_fmt", "yuv420p", "-profile:v", "high"])
-        size = os.path.getsize(a.out) / 2 ** 20
-    if a.poster is not None:
-        poster = os.path.splitext(a.out)[0] + "_poster.jpg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a.poster), "-i", a.out, "-frames:v", "1", "-q:v", "2", poster])
-        print(f"poster: {poster}")
-    print(f"{a.out}: {dur:.2f}s, {size:.1f} MB, {v.get('width')}x{v.get('height')}" + (f"  ({p['note']})" if p["note"] else ""))
+    if os.path.realpath(a.out) in [os.path.realpath(x) for x in (a.picture, a.sound) if x]:
+        sys.exit("Choose an output distinct from the inputs.")
+    platform = PLATFORMS[a.platform]
+    max_s = a.max_seconds or platform["seconds"]
+    max_mb = a.max_mb or platform["mb"]
+    video = stream(a.picture, "video")
+    length = float(video["duration"])
+    if max_s and length > max_s + 0.001:
+        sys.exit(f"Picture lasts {length:.3f}s, exceeding {max_s}s. Prepare a shorter cut.")
+    if a.sound:
+        audio_length = float(stream(a.sound, "audio")["duration"])
+        if abs(audio_length - length) > 0.05:
+            sys.exit(f"Picture lasts {length:.3f}s but sound lasts {audio_length:.3f}s. Remix to the picture length. No export written.")
+    if a.poster is not None and not 0 <= a.poster < length:
+        sys.exit("Poster time is outside the film.")
+    copy = video.get("codec_name") == "h264" and video.get("pix_fmt") == "yuv420p"
+    h264 = ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-profile:v", "high"]
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(a.out))) as td:
+        tmp = os.path.join(td, "film.mp4")
+        encode(a.picture, a.sound, tmp, ["-c:v", "copy"] if copy else h264 + ["-crf","17"])
+        if max_mb and os.path.getsize(tmp) > max_mb * 2**20:
+            kbps = int(max_mb * 0.93 * 8388.608 / length - (330 if a.sound else 0))
+            if kbps < 64:
+                sys.exit("Size limit too small for this duration.")
+            encode(a.picture, a.sound, tmp, h264 + ["-b:v", f"{kbps}k", "-maxrate", f"{int(kbps*1.5)}k",
+                                                    "-bufsize", f"{kbps*3}k"])
+        result = stream(tmp, "video")
+        actual = float(result["duration"])
+        size = os.path.getsize(tmp) / 2**20
+        if abs(length - actual) > 0.025 or (video.get("nb_frames") and video["nb_frames"] != result.get("nb_frames")):
+            sys.exit("Output lost or gained frames. Previous export preserved.")
+        if a.sound and abs(float(stream(tmp, "audio")["duration"]) - actual) > 0.075:
+            sys.exit("Output sound is out of length tolerance.")
+        if (max_mb and size > max_mb) or (max_s and actual > max_s + 0.001):
+            sys.exit("Export still exceeds the chosen limit. Previous export preserved.")
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", tmp, "-f", "null", "-"], check=True)
+        if a.poster is not None:
+            poster = os.path.join(td, "poster.jpg")
+            subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a.poster), "-i", tmp, "-frames:v", "1", "-q:v", "2", poster], check=True)
+            os.replace(poster, os.path.splitext(a.out)[0] + "_poster.jpg")
+        os.replace(tmp, a.out)
+    print(f"{a.out}: {actual:.3f}s, {size:.2f} MB, {result['width']}x{result['height']}")
 
 
 if __name__ == "__main__":
