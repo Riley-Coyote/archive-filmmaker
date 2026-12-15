@@ -12,13 +12,13 @@ Archive Filmmaker searches across 17 collections, follows clues in the records a
 
 ## Get the skill
 
-[Download the latest stable ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [All releases](https://github.com/Riley-Coyote/archive-filmmaker/releases)
+**[Download the 1.1 beta ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/download/v1.1.0-beta.1/archive-filmmaker.zip)** · [Stable 1.0 ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [Release notes](https://github.com/Riley-Coyote/archive-filmmaker/releases/tag/v1.1.0-beta.1)
 
-This page describes the 1.1 beta. The stable 1.0 release requires manual dependency setup and lacks the new preview workflow. To try this version before release, [build the ZIP from this checkout](#testing-this-version).
+The instructions below cover the beta, which adds guided setup and versioned previews. For the stable release, follow the [1.0 instructions](https://github.com/Riley-Coyote/archive-filmmaker/blob/v1.0.0/README.md).
 
 **[Claude on the web or desktop](https://support.claude.com/en/articles/12512180-use-skills-in-claude)**
 
-1. Download the ZIP above and leave it zipped.
+1. Download the beta ZIP and leave it zipped.
 2. Open **Plugins → Add → Upload plugin** and choose the ZIP. If you see **Customize** instead, use **Skills → + → Create skill → Upload a skill**.
 3. Enable code execution and file creation. Allow network access so the skill can reach the archives. Your workspace administrator may control these settings.
 
