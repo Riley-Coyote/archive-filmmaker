@@ -178,6 +178,8 @@ def main():
         src = sources[b["src"]]
         b_at = when(b, "at", shots, fps)
         blen = when(b, "until", shots, fps) - b_at if "until" in b else float(b["len"])
+        if blen <= 0:
+            sys.exit(f"The bed from {b['src']} ends before it begins: check its \"at\" and \"until\".")
         if b.get("type", "freeze") == "freeze":
             nfft = int(b.get("nfft", 8192))
             seg = decode(src.path, float(b["in"]), float(b.get("dur", 1.5)), rate, b.get("pre_af"), mono=True)

@@ -123,7 +123,7 @@ def load(path):
         sys.exit("The cut needs shots and a valid frame rate.")
     shots, f = [], 0
     for i, d in enumerate(cut["shots"]):
-        if "black" in d and "src" not in d:
+        if "black" in d and "src" not in d and d["black"] is not True:   # {"black": 3}, or {"black": true, "dur": 3}
             d = dict(d, dur=d["black"])
         src = sources.get(d.get("src")) if d.get("src") else None
         if d.get("src") and not src:

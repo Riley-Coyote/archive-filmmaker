@@ -12,6 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afm
+import afm_sources
 import search
 
 try:
@@ -86,6 +87,10 @@ class Film(unittest.TestCase):
         self.assertGreater(red[80:100, 150:170].std(), 1)
         self.assertGreater(red[80:100, 150:170].mean() - red[:12, :12].mean(), 8)
         self.assertGreater(np.abs(self.frame(film, 1.1) - self.frame(film, 2.9)).mean(), 2)
+
+    def test_black_said_either_way(self):
+        self.cut["shots"] = [{"black": 1.5}, {"black": True, "dur": 2}]
+        self.assertIn("2 shots, 3.50s", self.tool("cut", "plan", "cut.json"))
 
     def test_a_record_that_outlives_the_defaults(self):
         self.cut["shots"][0]["text"] = [{"say": "hello", "font": "words.otf"}]
@@ -244,6 +249,11 @@ class Launcher(unittest.TestCase):
                 mock.patch.object(sys, "argv", ["afm.py", "scout", "a pier"]), mock.patch.dict("os.environ"):
             afm.main()
         self.assertEqual(run.call_args[0][0][0], "private python")
+
+    def test_no_big_download_unless_asked(self):
+        with tempfile.TemporaryDirectory() as empty, mock.patch.object(afm_sources, "CACHE", Path(empty)), mock.patch("builtins.print"):
+            self.assertEqual(afm_sources.available_sources(["met", "nga"], "image"), ["met"])
+            self.assertEqual(afm_sources.available_sources(["met", "nga"], "image", explicit=True), ["met", "nga"])
 
     def test_an_old_python_is_named_as_the_reason(self):
         with mock.patch("builtins.print") as said:

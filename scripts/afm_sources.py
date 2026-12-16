@@ -1142,6 +1142,10 @@ def available_sources(names, kind, explicit=False):
                     print(f"{NAMES[name]} is optional. Direct search needs {key}. "
                           f"For a key-free search try --sources {alt}.", file=sys.stderr)
                 continue
+        if name == "nga" and not explicit and not (CACHE / "nga" / "objects.csv").exists():
+            print("National Gallery of Art skipped: its first search downloads a catalogue of about 170 MB. "
+                  "Add --sources nga to search it.", file=sys.stderr)
+            continue
         selected.append(name)
     return selected
 

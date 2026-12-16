@@ -47,6 +47,8 @@ def archive_items(cut, sources):
 def cmd_film(path, sheet, every):
     if every <= 0:
         sys.exit("Sheet intervals must be positive.")
+    if not os.path.isfile(path):
+        sys.exit(f"No film at {path}.")
     j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
                                   capture_output=True, text=True).stdout)
     dur = float(j["format"]["duration"])
