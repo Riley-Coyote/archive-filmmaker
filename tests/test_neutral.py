@@ -110,6 +110,13 @@ class Film(unittest.TestCase):
         words["pos"] = "middle"
         self.assertIn("Text pos is", self.tool("cut", "plan", "cut.json", success=False))
 
+    def test_silence_is_measured_from_end_to_end(self):
+        self.ffmpeg("-f", "lavfi", "-i", f"color=red:s={W}x{H}:d=4", "-f", "lavfi", "-i", "sine=f=300:d=4",
+                    "-af", "volume=0:enable='between(t,1,2)+gte(t,3)'", "-c:a", "pcm_s16le", "quiet.mov")
+        said = self.tool("check", "film", "quiet.mov")
+        self.assertRegex(said, r"silence 1\.0\d–2\.0\d")
+        self.assertRegex(said, r"silence 3\.0\d–4\.0\d")
+
     def test_black_said_either_way(self):
         self.cut["shots"] = [{"black": 1.5}, {"black": True, "dur": 2}]
         self.assertIn("2 shots, 3.50s", self.tool("cut", "plan", "cut.json"))

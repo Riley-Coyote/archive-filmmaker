@@ -16,7 +16,7 @@ Story, form, pace, look, type, sound, whether there are any words at all: those 
 
 It's easy to give that away without noticing, because old footage pulls hard towards one film: slow dissolves, an old song, black and white with one warm colour, a wistful line in small type, a last look at the sky. It can be a beautiful film. It's also the one that turns up before anyone has had an idea. In a test, six agents given the same box of footage all made it.
 
-When the idea is yours to find, this helps. Look at far more than you'll use, the dull parts included. Then write down five films the material could be, different in kind and not only in mood: who's talking, what the thing is pretending to be, how time runs, how fast it goes, what it sounds like, what it wants from the person watching. The first two are usually everyone's. Make the one you'd be sorry to leave unmade.
+When the idea is yours to find, this helps. Look at far more than you'll use, the dull parts included. Then write down five films the material could be, different in kind and not only in mood: who's talking, what the thing is pretending to be, how time runs, how fast it goes, what it sounds like, what it wants from the person watching. The first two are usually everyone's, and usually start from the most striking picture in the box. Start some from a sound, a sentence somebody says, a rhythm, or the dullest reel. Make the one you'd be sorry to leave unmade.
 
 Small choices count too. Pick a typeface, a grade or the length of a shot for this film, and not because it was in an example or in the last thing you made.
 
@@ -86,7 +86,7 @@ python3 "$AFM" make cut.json
 
 Hang sound on named shots instead of clock times, so it stays put when the cut changes. The build writes the credits down but doesn't burn them in: put the lines that licences ask for where they can be read, usually on a card at the end, and check the draft again if your sources change. `--silent` is for a film with no sound at all. `--format vertical`, or any shape you declare, renders another version ([formats.md](references/formats.md) has the platforms). [production.md](references/production.md) goes deeper into every tool, and lists what has gone wrong before.
 
-Each build lands in a new folder in `exports`: film.mp4, review.jpg, CREDITS.md, timeline.json, sources.json. Look at the review sheet and the film, and fix what's wrong before sharing. To revise, copy the cut list under a new name and build that, so the earlier film stays playable. A preview is small (768 pixels on its long side) and reuses shots that haven't changed. A finished master clears its temporary shots; pass `--keep-cache` when more changes are coming. Keep the footage, cut lists, your own scripts and past exports together.
+Each build lands in a new folder in `exports`: film.mp4, review.jpg, CREDITS.md, timeline.json, sources.json. Look at the review sheet and the film, and fix what's wrong before sharing. The sheet's pictures are tiny, so judge words from a `cut frames` still. To revise, copy the cut list under a new name and build that, so the earlier film stays playable. A preview is small (768 pixels on its long side) and reuses shots that haven't changed. A finished master clears its temporary shots; pass `--keep-cache` when more changes are coming. Keep the footage, cut lists, your own scripts and past exports together.
 
 ## Hand over
 

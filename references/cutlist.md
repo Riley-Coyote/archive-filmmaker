@@ -50,7 +50,7 @@ Two shots, a hard cut between them, the film's own sound running under both. Not
 | `made` | What it is, in a few words. Never a way round a missing archive receipt |
 | `uses` | The ledger keys of archive items inside something you built. Their rights are checked and their credits written like any others |
 | `credit` | Its line in the credits. Left out, the line is the `made` text, or nothing if it has `uses`. `""` keeps it off the card, which suits a title you drew |
-| `crop` | The part of the picture to keep: `[left, top, right, bottom]`, from 0 to 1. For black edges printed into an old film. `selects` spots them and gives the numbers |
+| `crop` | The part of the picture to keep: `[left, top, right, bottom]`, from 0 to 1. For black edges printed into an old film. `selects` spots them and gives the numbers. What's left still fills the screen, which can trim a title card; `"frame": "whole"` shows all of it |
 | `prep` | For old video: `ivtc` (film transferred at 29.97 back to 24), `deinterlace`, `decimate`. `look probe` suggests one |
 | `denoise` | 0 to 3. One or two calms heavy grain. More turns faces to plastic |
 
@@ -127,7 +127,7 @@ Black is `{"black": 1.5}`, where the number is seconds. It can have a `name` and
 | `fade` | Seconds to fade in and out. 0 makes them pop | 0.5 |
 | `font` | A family on this machine (`afm.py fonts` lists them), or a font file in the project: `"fonts/Mine.ttf"` | The film's, or Inter |
 | `weight` | A style by its own name: `Light`, `Bold Italic`, `Condensed Black` | The family's ordinary one |
-| `size` | A fraction of the screen's height, or pixels if it's over 1. Under about 0.03 is hard to read on a phone | 0.045 |
+| `size` | A fraction of the screen's height, or pixels if it's over 1. The default is about a subtitle. A phone wants more, and under 0.03 is lost on one | 0.045 |
 | `pos` | `top`, `upper`, `center`, `lower`, `bottom`, or `[x, y]` | `lower` |
 | `align` | `left`, `center` or `right`. With `[x, y]`, `x` is where that edge of the words sits | `center` |
 | `leading` | Line spacing | 1.22 |
@@ -158,7 +158,7 @@ Named shots are worth it: retime one, and everything hung on it moves too.
 
 **Clips** play a piece of a source. They need `src`, `in`, `dur` and `at`.
 
-**Beds** lie underneath. `plain` plays `len` seconds of a source. `freeze` holds the tone of a moment (`dur` seconds from `in`) for as long as you like: a breath of an old soundtrack, or one note of a record, becomes a chord or a drone. For `freeze`, `evolve` is how much it turns (1 is static, 5 moves slowly), `seed` gives another texture, and `clean` (0 to 1.5) takes out surface hiss. `listen notes` finds the held notes in a record. Both kinds take `until` in place of `len`.
+**Beds** lie underneath. `plain` plays `len` seconds of a source. `freeze` holds the tone of a moment (`dur` seconds from `in`) for as long as you like: a breath of an old soundtrack, or one note of a record, becomes a chord or a drone. For `freeze`, `evolve` is how much it turns (1 is static, 5 moves slowly), `seed` gives another texture, and `clean` (0 to 1.5) takes out surface hiss. `listen notes` finds the held notes in a record. Both kinds take `until` in place of `len`: `"until": "end"` runs it to the end of the film.
 
 | Key | Clips, left out | Beds, left out |
 |---|---|---|

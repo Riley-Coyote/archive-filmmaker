@@ -68,9 +68,9 @@ def cmd_film(path, sheet, every):
     else:
         print("  No audio stream. Skipping loudness measurements.")
     for s, en in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", e):
-        print(f"  black, or nearly (a card of small words counts) {float(s):.2f}–{float(en):.2f}")
-    for s in re.findall(r"silence_start: ([\d.]+)", e):
-        print(f"  silence from {float(s):.2f}")
+        print(f"  black {float(s):.2f}–{float(en):.2f} (a card with small words on it counts as black here)")
+    for s, en in re.findall(r"silence_start: (-?[\d.]+)(?:.*?silence_end: ([\d.]+))?", e, re.S):
+        print(f"  silence {max(0, float(s)):.2f}–{float(en or dur):.2f} (fine, if you meant it)")
     if sheet:
         tiles, t = [], 0.0
         while t < dur:
@@ -145,8 +145,8 @@ def cmd_rights(cut_path):
         elif e not in used:
             used.append(e)
     if any(e["rights"]["status"] == "pd-claimed" or e["rights"].get("claimed") for e in used):
-        print("~ means an uploader says it's free to use, and that was accepted when it was fetched. If nobody has "
-              "looked into it since, do that before the film goes anywhere.")
+        print("~ means it's free to use because an uploader says so. Open its page and judge the claim before the film "
+              "goes anywhere. If you can't, tell the person it still needs doing.")
     unused = [n for n in cut.get("sources", {}) if n not in used_sources(cut)]
     if unused:
         print(f"(declared but unused: {', '.join(unused)})")

@@ -196,7 +196,9 @@ def main():
         else:
             print(f"{key}  {records[key]['title']}  ({notes[key][0]:.0f} s)  " + "  ".join(f"{i['seconds']:.1f}" for i in times))
         if notes[key][1]:
-            print(f"    black edges: if they aren't part of the picture, leave them out with \"crop\": {notes[key][1]} on its source")
+            print(f"    black edges: \"crop\": {notes[key][1]} on its source leaves them out, if they aren't part of the picture")
+    if any(area for _, area in notes.values()):
+        print("What's left after a crop fills the screen, which can trim a title card. \"frame\": \"whole\" shows all of it.")
     more = [k for k in records if k not in chosen]
     if more and not a.keys:
         print(f"Not shown, {len(more)} more: {', '.join(more)}. Name keys to see them.")
