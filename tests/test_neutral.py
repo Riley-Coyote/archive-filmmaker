@@ -153,6 +153,45 @@ class Film(unittest.TestCase):
         self.assertEqual(self.tool("check", "credits", "cut.json").count("“Pier at Noon”"), 1)
 
 
+class Framing(unittest.TestCase):
+    """The whole picture can be shown, and a move in or out of it is smooth."""
+    picture = np.full((300, 400, 3), 200, np.uint8)      # an old 4:3 frame
+
+    def shown(self, picture, box, size=(640, 360)):
+        return cut.place(picture, *size, cut.framing(box, picture.shape[1], picture.shape[0], size[0] / size[1]))
+
+    def test_whole_shows_every_edge(self):
+        wide = self.shown(self.picture, "whole")
+        lit = np.flatnonzero(wide[180, :, 0] > 100)
+        self.assertAlmostEqual(lit[0], 80, delta=1)
+        self.assertAlmostEqual(lit[-1], 559, delta=1)
+        self.assertEqual(wide[:, :78].max(), 0)
+        self.assertEqual(wide[[0, -1], 320].min(), 200)
+        tall = self.shown(self.picture, "whole", (360, 640))
+        self.assertEqual(np.flatnonzero(tall[:, 180, 0] > 100).size, 270)
+        same = self.shown(np.full((180, 320, 3), 200, np.uint8), "whole")
+        self.assertEqual(same.min(), 200)
+
+    def test_filling_the_screen_is_still_the_default(self):
+        self.assertEqual(self.shown(self.picture, [0.5, 0.5, 1]).min(), 200)
+
+    def test_pulling_back_never_jumps(self):
+        picture = np.zeros((300, 400, 3), np.uint8)
+        picture[140:160, 300:320] = 255
+        middle = []
+        for zoom in np.linspace(1.6, 0.5, 120):
+            mark = self.shown(picture, [0.8, 0.5, zoom])[:, :, 0]
+            middle.append(np.flatnonzero(mark.max(0) > 120).mean())
+        self.assertLess(np.abs(np.diff(middle)).max(), 6)
+
+    def test_fine_lines_do_not_shimmer(self):
+        y, x = np.mgrid[0:1800, 0:2400].astype(np.float32)
+        lines = np.where(np.sin(np.hypot(x - 1200, y - 900) * 2 * np.pi / 5) > 0, 235, 30).astype(np.uint8)
+        lines = np.repeat(lines[:, :, None], 3, 2)
+        a, b = self.shown(lines, [0.5, 0.5, 1]), self.shown(lines, [0.5, 0.5, 1.004])
+        self.assertLess(np.abs(a.astype(int) - b).mean(), 45)
+
+
 class Type(unittest.TestCase):
     """Words can be set in any typeface, and a missing one is never quietly swapped for another."""
     faces = [("Old Style", "Roman", "a", 0, None), ("Old Style", "Demi Bold", "b", 0, None), ("Old Style", "Italic", "c", 0, None)]

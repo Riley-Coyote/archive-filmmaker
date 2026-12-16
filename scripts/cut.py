@@ -339,18 +339,46 @@ def crop_rect(sw, sh, aspect, cx, cy, z):
         w = sw
         h = sw / aspect
     w, h = w / z, h / z
-    x = min(max(cx * sw - w / 2, 0), sw - w)
-    y = min(max(cy * sh - h / 2, 0), sh - h)
+    # zoomed in, the view stays inside the picture; zoomed out past an edge, the picture stays inside the view
+    x = min(max(cx * sw - w / 2, min(0, sw - w)), max(0, sw - w))
+    y = min(max(cy * sh - h / 2, min(0, sh - h)), max(0, sh - h))
     return x, y, w, h
+
+
+def framing(value, sw, sh, aspect):
+    """"whole" is the zoom that shows all of a picture, whatever its shape."""
+    return [0.5, 0.5, min(sw / sh / aspect, aspect * sh / sw)] if value == "whole" else value
 
 
 def place(img, W, H, box, dx=0.0, dy=0.0):
     sh, sw = img.shape[:2]
     x, y, w, h = crop_rect(sw, sh, W / H, *box)
     s = W / w
-    M = np.float32([[s, 0, -x * s + dx], [0, s, -y * s + dy]])
-    interp = cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA
-    return cv2.warpAffine(img, M, (W, H), flags=interp, borderMode=cv2.BORDER_REFLECT)
+
+    def sample(im):
+        fx, fy = sw / im.shape[1], sh / im.shape[0]
+        M = np.float32([[s * fx, 0, ((fx - 1) / 2 - x) * s + dx], [0, s * fy, ((fy - 1) / 2 - y) * s + dy]])
+        return cv2.warpAffine(im, M, (W, H), flags=cv2.INTER_CUBIC if s > 1 else cv2.INTER_LINEAR,
+                              borderMode=cv2.BORDER_REFLECT)
+
+    # shown much smaller than it is, a picture is halved first, or fine lines shimmer as it moves;
+    # blending neighbouring halvings keeps a zoom from stepping between them
+    small = max(0.0, math.log2(1 / s) - 0.4)
+    for _ in range(int(small)):
+        img = cv2.resize(img, (max(img.shape[1] // 2, 1), max(img.shape[0] // 2, 1)), interpolation=cv2.INTER_AREA)
+    out = sample(img)
+    if small % 1 > 0.01:
+        half = cv2.resize(img, (max(img.shape[1] // 2, 1), max(img.shape[0] // 2, 1)), interpolation=cv2.INTER_AREA)
+        out = cv2.addWeighted(out, 1 - small % 1, sample(half), small % 1, 0)
+
+    # black beyond the picture's edges, with a soft last pixel so a moving edge doesn't jump
+    for size, at, seen, shift, axis in ((sw, x, w, dx, 1), (sh, y, h, dy, 0)):
+        if seen > size + 0.01:
+            i = np.arange(out.shape[axis])
+            cover = np.clip(np.minimum(i + 0.5, (size - 0.5 - at) * s + shift)
+                            - np.maximum(i - 0.5, (-0.5 - at) * s + shift), 0, 1)
+            out = (out * (cover[None, :, None] if axis else cover[:, None, None]) + 0.5).astype(np.uint8)
+    return out
 
 
 def bars_mask(frame, aspect):
@@ -499,8 +527,8 @@ def compose(shot: Shot, reader: Reader, fmt, W, H, fps, look, k, film_f):
     d = shot.d
     img = reader.next()
     p = ease(k / max(shot.n - 1, 1), shot.get("ease", fmt, "inout"))
-    fr = shot.get("frame", fmt, [0.5, 0.5, 1.0])
-    to = shot.get("to", fmt, None)
+    fr = framing(shot.get("frame", fmt, look.get("frame", [0.5, 0.5, 1.0])), img.shape[1], img.shape[0], W / H)
+    to = framing(shot.get("to", fmt, None), img.shape[1], img.shape[0], W / H)
     if to is None and shot.src is not None and (shot.src.kind == "image" or float(d.get("speed", 1)) == 0):
         to = [fr[0], fr[1], fr[2] * float(look.get("still_push", 1))]
     box = [a + (b - a) * p for a, b in zip(fr, to)] if to else fr
