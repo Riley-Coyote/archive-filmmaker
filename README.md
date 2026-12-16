@@ -12,7 +12,7 @@ Archive Filmmaker searches across 17 collections, follows clues in the records a
 
 ## Get the skill
 
-**[Download the 1.1 beta ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/download/v1.1.0-beta.1/archive-filmmaker.zip)** · [Stable 1.0 ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [Release notes](https://github.com/Riley-Coyote/archive-filmmaker/releases/tag/v1.1.0-beta.1)
+**[Download the 1.1 beta ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/download/v1.1.0-beta.6/archive-filmmaker.zip)** · [Stable 1.0 ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [Release notes](https://github.com/Riley-Coyote/archive-filmmaker/releases/tag/v1.1.0-beta.6)
 
 The instructions below cover the beta, which adds guided setup and versioned previews. For the stable release, follow the [1.0 instructions](https://github.com/Riley-Coyote/archive-filmmaker/blob/v1.0.0/README.md).
 
