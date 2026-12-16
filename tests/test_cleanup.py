@@ -1,4 +1,5 @@
 """Offline safety checks for project-local shot cleanup."""
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -53,7 +54,7 @@ class CacheTest(unittest.TestCase):
             self.skipTest("No symlink support")
         hard = self.shot("b")
         hard.unlink()
-        hard.hardlink_to(target)
+        os.link(target, hard)
         self.assertEqual(cleanup.clean(self.cache, apply=True), (0, 0))
         self.assertTrue(linked.is_symlink())
         self.assertEqual(target.read_bytes(), b"test")

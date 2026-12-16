@@ -43,6 +43,9 @@ def report_error(source, error):
     if code == "429":
         print(f"{S.NAMES[source]} reached its request limit (HTTP 429). Try again later.", file=sys.stderr)
         return
+    if "TLSV1_ALERT" in str(error) or "SSLV3_ALERT" in str(error):
+        print(f"{S.NAMES[source]} needs a newer Python than this one. Run setup, then search again.", file=sys.stderr)
+        return
     status = f" (HTTP {code})" if code in ("401", "403", "500", "502", "503", "504") else ""
     print(f"{S.NAMES[source]} could not complete this search{status}.", file=sys.stderr)
 

@@ -41,7 +41,7 @@ from pathlib import Path
 
 UA = os.environ.get(
     "AFM_USER_AGENT",
-    "archive-filmmaker/0.3 (archive film research; set AFM_USER_AGENT to add your contact)",
+    "archive-filmmaker/1.1 (archive film research; set AFM_USER_AGENT to add your contact)",
 )
 CACHE = Path(os.environ.get("AFM_CACHE", Path.home() / ".cache" / "archive-filmmaker"))
 KINDS = ("video", "image", "audio")

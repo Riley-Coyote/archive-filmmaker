@@ -10,8 +10,11 @@ import sys
 
 
 def digest(path):
+    total = hashlib.sha256()
     with open(path, "rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            total.update(block)
+    return total.hexdigest()
 
 
 def local(path):
