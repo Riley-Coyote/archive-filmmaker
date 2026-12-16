@@ -47,11 +47,9 @@ def preflight(cut, fps, sources, shots, silent):
             if src is None or src.kind == "image" or not C.probe(src.path).get("audio"):
                 sys.exit(f"No audio stream for {cue['src']}.")
             at = sound.when(cue, "at", shots, fps)
-            if tag == "clips":
-                span = need = float(cue["dur"])
-            else:
-                span = sound.when(cue, "until", shots, fps) - at if "until" in cue else float(cue["len"])
-                need = float(cue.get("dur", 1.5)) if cue.get("type","freeze") == "freeze" else span
+            span = need = sound.lasts(cue, "dur" if tag == "clips" else "len", at, shots, fps)
+            if tag == "beds" and cue.get("type", "freeze") == "freeze":
+                need = float(cue.get("dur", 1.5))
             start = float(cue["in"])
             if min(span, need) <= 0 or at >= duration or at + span <= 0 or start < 0 or start+need > src.duration+.05:
                 sys.exit(f"Check source range and placement of {cue['src']} at {at:g}s.")

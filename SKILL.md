@@ -14,9 +14,11 @@ You're the filmmaker. This skill gives you seventeen archives to search, a way t
 
 Story, form, pace, look, type, sound, whether there are any words at all: those are your calls, made with the person, for this film. There is no house style here. The tools add nothing you didn't ask for, and the guides describe what a choice tends to do, so you can choose it or choose against it. Their examples only show how a setting is written.
 
-It's easy to give that away without noticing, because old footage pulls hard towards one film: slow dissolves, an old song, black and white with one warm colour, a wistful line in small type, a last look at the sky. It can be a beautiful film. It's also the one that turns up before anyone has had an idea. In a test, six agents given the same box of footage all made it.
+It's easy to give that away without noticing. Old footage pulls hard towards one film: slow dissolves, an old song, black and white with one warm colour, a wistful line in small type, a last look at the sky. It can be a beautiful film. It's also the one that turns up before anyone has had an idea. Six agents were once given the same box of footage, and all six made it.
 
 When the idea is yours to find, this helps. Look at far more than you'll use, the dull parts included. Then write down five films the material could be, different in kind and not only in mood: who's talking, what the thing is pretending to be, how time runs, how fast it goes, what it sounds like, what it wants from the person watching. The first two are usually everyone's, and usually start from the most striking picture in the box. Start some from a sound, a sentence somebody says, a rhythm, or the dullest reel. Make the one you'd be sorry to leave unmade.
+
+And bring something the box doesn't have: what you know, what you've been turning over, what makes you laugh, what you and this person have been through together (ask before anything private of theirs goes in). Anyone can open the same box. That part is only yours.
 
 Small choices count too. Pick a typeface, a grade or the length of a shot for this film, and not because it was in an example or in the last thing you made.
 
@@ -75,7 +77,7 @@ Read each item's own page: where it came from, its credits, and whether someone 
 
 Before writing a cut list, read [cutlist.md](references/cutlist.md): the whole format, and what happens when you leave something out. [craft.md](references/craft.md) is optional, for when you're stuck or curious: what different choices tend to do, and a list of films made this way that agree on almost nothing.
 
-`cut.json` covers cuts, dissolves, moves, speed, grades, sound, and words in any typeface. Whatever it can't do (a split screen, a double exposure, animation, lettering by hand), make with any tool you like and bring the result in as a source. Say what it is in `"made"`, and list the archive items inside it in `"uses"` so their rights and credits come along.
+`cut.json` covers cuts, dissolves, moves, speed, grades, sound, and words in any typeface. Whatever it can't do (a split screen, a double exposure, animation, lettering by hand), make with any tool you like and bring the result in as a source. The Python that `doctor` names has Pillow, NumPy and OpenCV; FFmpeg itself often can't draw text. Say what it is in `"made"`, and list the archive items inside it in `"uses"` so their rights and credits come along.
 
 ```sh
 python3 "$AFM" fonts
@@ -84,7 +86,7 @@ python3 "$AFM" make cut.json --preview
 python3 "$AFM" make cut.json
 ```
 
-Hang sound on named shots instead of clock times, so it stays put when the cut changes. The build writes the credits down but doesn't burn them in: put the lines that licences ask for where they can be read, usually on a card at the end, and check the draft again if your sources change. `--silent` is for a film with no sound at all. `--format vertical`, or any shape you declare, renders another version ([formats.md](references/formats.md) has the platforms). [production.md](references/production.md) goes deeper into every tool, and lists what has gone wrong before.
+Hang sound on named shots instead of clock times, where it starts and where it stops, so it stays put when the cut changes. The build writes the credits down but doesn't burn them in: put the lines that licences ask for where they can be read, usually on a card at the end, and check the draft again if your sources change. `--silent` is for a film with no sound at all. `--format vertical`, or any shape you declare, renders another version ([formats.md](references/formats.md) has the platforms). [production.md](references/production.md) goes deeper into every tool, and lists what has gone wrong before.
 
 Each build lands in a new folder in `exports`: film.mp4, review.jpg, CREDITS.md, timeline.json, sources.json. Look at the review sheet and the film, and fix what's wrong before sharing. The sheet's pictures are tiny, so judge words from a `cut frames` still. To revise, copy the cut list under a new name and build that, so the earlier film stays playable. A preview is small (768 pixels on its long side) and reuses shots that haven't changed. A finished master clears its temporary shots; pass `--keep-cache` when more changes are coming. Keep the footage, cut lists, your own scripts and past exports together.
 

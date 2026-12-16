@@ -156,7 +156,7 @@ If a typeface, a style or a letter isn't there, the build stops and says so. It 
 
 Named shots are worth it: retime one, and everything hung on it moves too.
 
-**Clips** play a piece of a source. They need `src`, `in`, `dur` and `at`.
+**Clips** play a piece of a source. They need `src`, `in`, `at`, and either `dur` or `until`.
 
 **Beds** lie underneath. `plain` plays `len` seconds of a source. `freeze` holds the tone of a moment (`dur` seconds from `in`) for as long as you like: a breath of an old soundtrack, or one note of a record, becomes a chord or a drone. For `freeze`, `evolve` is how much it turns (1 is static, 5 moves slowly), `seed` gives another texture, and `clean` (0 to 1.5) takes out surface hiss. `listen notes` finds the held notes in a record. Both kinds take `until` in place of `len`: `"until": "end"` runs it to the end of the film.
 

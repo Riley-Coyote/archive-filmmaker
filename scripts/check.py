@@ -68,7 +68,7 @@ def cmd_film(path, sheet, every):
     else:
         print("  No audio stream. Skipping loudness measurements.")
     for s, en in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", e):
-        print(f"  black {float(s):.2f}–{float(en):.2f} (a card with small words on it counts as black here)")
+        print(f"  black {float(s):.2f}–{float(en):.2f} (fine, if you meant it; small words on black still count as black)")
     for s, en in re.findall(r"silence_start: (-?[\d.]+)(?:.*?silence_end: ([\d.]+))?", e, re.S):
         print(f"  silence {max(0, float(s)):.2f}–{float(en or dur):.2f} (fine, if you meant it)")
     if sheet:
@@ -145,8 +145,8 @@ def cmd_rights(cut_path):
         elif e not in used:
             used.append(e)
     if any(e["rights"]["status"] == "pd-claimed" or e["rights"].get("claimed") for e in used):
-        print("~ means it's free to use because an uploader says so. Open its page and judge the claim before the film "
-              "goes anywhere. If you can't, tell the person it still needs doing.")
+        print("~ was accepted at fetch on an uploader's word. If nobody opened its page then, do it before the film goes "
+              "anywhere, or say that it still needs doing.")
     unused = [n for n in cut.get("sources", {}) if n not in used_sources(cut)]
     if unused:
         print(f"(declared but unused: {', '.join(unused)})")
@@ -188,13 +188,30 @@ def _date(d):
     return d[:4] if re.fullmatch(r"\d{4}-01-01", d) else d   # a year-only date stored as 1 January
 
 
+def _home(e):
+    """Where an item lives. Openverse finds things on other people's sites, and the thanks belong to those."""
+    found = re.match(r"Openverse \(([^)]+)\)", e["rights"].get("basis") or "") if e["source"] == "openverse" else None
+    if not found:
+        return e["library"]
+    return {"wikimedia": "Wikimedia Commons", "ccmixter": "ccMixter", "wikimedia_audio": "Wikimedia Commons"}.get(
+        found.group(1), found.group(1).replace("_", " ").title())
+
+
+def _people(e):
+    """Who made it. A library's catalogue entry is tidied up; a name somebody chose for themselves online is not."""
+    people = [p.strip() for p in (e.get("credit") or "").split(";") if p.strip()]
+    if e["source"] in ("openverse", "freesound"):
+        return [p for p in people if p.lower() != _home(e).lower()]
+    return [_person(p) for p in people]
+
+
 def _lic_text(e):
     r = e["rights"]
     st = r["status"]
+    if st == "cc0" or (r.get("licence") or "").startswith("CC0"):
+        return "CC0"
     if st in ("pd", "pd-claimed"):
         return "public domain"
-    if st == "cc0":
-        return "CC0"
     name = r.get("licence") or st.upper()
     return f"{name} ({r['licence_url']})" if r.get("licence_url") else name
 
@@ -219,28 +236,29 @@ def cmd_credits(cut_path, out):
              "Source records for this edit. See each item for its credit and terms.", ""]
     libs, kinds, card = [], set(), []
     for e in entries:
-        libs.append(e["library"])
+        home = _home(e)
+        libs.append(home)
         kinds.add("sound" if e.get("kind") == "audio" else "picture")
-        people = [p for p in (e.get("credit") or "").split(";") if p.strip()]
-        who_l = [_person(p) for p in people]
-        who = f" — {'; '.join(who_l)}" if people else ""
+        who_l = _people(e)
+        who = f" — {'; '.join(who_l)}" if who_l else ""
         date = f" ({_date(e['date'])})" if e.get("date") else ""
         title = e["title"]
         if e["source"] == "commons":
             title = os.path.splitext(title)[0].replace("_", " ")
-        lines.append(f"- **{title}**{date}{who}. {e['library']}: {e['page']} ({_lic_text(e)})")
+        via = "" if home == e["library"] else f", found through {e['library']}"
+        lines.append(f"- **{title}**{date}{who}. {home}{via}: {e['page']} ({_lic_text(e)})")
         if e["rights"]["status"] in LICENSED:
             # title, author, source and licence: what Creative Commons asks a credit to give
             attribution = e["rights"].get("attribution")
             if attribution:
                 lines.append(f"  Requested attribution — {attribution}")
-            author = "; ".join(who_l) if who_l else e["library"]
-            card.append(attribution or f"“{title}” — {author} — {e['library']} — {e['rights'].get('licence') or e['rights']['status'].upper()}")
+            author = "; ".join(who_l) if who_l else home
+            card.append(attribution or f"“{title}” — {author} — {home} — {e['rights'].get('licence') or e['rights']['status'].upper()}")
     seen = []
     for l in libs:
         if l not in seen:
             seen.append(l)
-    pd_libs = [l for l in seen if any(e["library"] == l and e["rights"]["status"] not in LICENSED for e in entries)]
+    pd_libs = [l for l in seen if any(_home(e) == l and e["rights"]["status"] not in LICENSED for e in entries)]
     fl, conflict = film_licence(entries)
     what = "Footage and sound" if kinds == {"picture", "sound"} else ("Sound" if kinds == {"sound"} else "Footage")
     lines += ["", "## End credits", "",

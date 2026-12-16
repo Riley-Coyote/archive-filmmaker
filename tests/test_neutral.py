@@ -110,6 +110,21 @@ class Film(unittest.TestCase):
         words["pos"] = "middle"
         self.assertIn("Text pos is", self.tool("cut", "plan", "cut.json", success=False))
 
+    def test_a_sound_can_stop_on_a_shot(self):
+        self.ffmpeg("-f", "lavfi", "-i", "sine=f=300:d=8", "tone.wav")
+        self.cut["sources"]["tone"] = {"file": "tone.wav", "made": "a test tone"}
+        self.cut["shots"] = [{"name": "one", "src": "red", "dur": 1}, {"name": "two", "src": "photo", "dur": 1.5}]
+        clip = {"src": "tone", "in": 0, "at": {"shot": "one", "offset": 0.5}, "until": {"shot": "two", "offset": 0.5}}
+        self.cut["sound"] = {"clips": [clip]}
+        self.assertIn("0–1.00 @ 0.50–1.50s", self.tool("sound", "cut.json"))
+        self.cut["shots"][0]["dur"] = 2
+        self.assertIn("0–2.00 @ 0.50–2.50s", self.tool("sound", "cut.json"))
+        self.assertIn("Ready for review", self.tool("make", "cut.json", "--preview"))
+        clip["until"] = 0.25
+        self.assertIn("ends before it begins", self.tool("make", "cut.json", "--preview", success=False))
+        del clip["until"]
+        self.assertIn('needs "dur" or "until"', self.tool("make", "cut.json", "--preview", success=False))
+
     def test_silence_is_measured_from_end_to_end(self):
         self.ffmpeg("-f", "lavfi", "-i", f"color=red:s={W}x{H}:d=4", "-f", "lavfi", "-i", "sine=f=300:d=4",
                     "-af", "volume=0:enable='between(t,1,2)+gte(t,3)'", "-c:a", "pcm_s16le", "quiet.mov")
@@ -180,6 +195,18 @@ class Film(unittest.TestCase):
         self.assertIn("a flat colour", card)
         self.assertNotIn("a test card", card)
         self.assertIn("a test card", credits)
+
+    def test_thanks_go_to_the_people_and_the_site_they_chose(self):
+        self.ledger(("ring", "Telephone", "pd-claimed", "CC0 1.0"))
+        path = self.project / "footage/ledger.json"
+        record = json.loads(path.read_text(encoding="utf-8"))[0]
+        record.update(source="openverse", library="Openverse", credit="owstu; freesound")
+        record["rights"]["basis"] = "Openverse (freesound): cc0 1.0"
+        path.write_text(json.dumps([record]), encoding="utf-8")
+        self.cut["sources"]["red"] = {"key": "ring"}
+        credits = self.tool("check", "credits", "cut.json")
+        self.assertIn("— owstu. Freesound, found through Openverse: https://example.org/ring (CC0)", credits)
+        self.assertIn("from Freesound", credits.split("```")[1])
 
     def test_one_credit_for_one_item(self):
         self.ledger(("one", "Pier at Noon", "by", "CC BY 4.0"))
