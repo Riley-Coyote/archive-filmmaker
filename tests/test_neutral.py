@@ -224,6 +224,16 @@ class Type(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "No font file"):
             fonts.resolve("missing.ttf", None, fonts.BUNDLED)
 
+    def test_letters_that_would_come_out_wrong(self):
+        inter = fonts.resolve(None, None, ".")
+        fonts.check(inter, "“Где?” — café,\nnº 5 → £3")
+        with self.assertRaisesRegex(SystemExit, "has no 日本"):
+            fonts.check(inter, "日本 1958")
+        with mock.patch.object(fonts.features, "check", return_value=False), \
+                mock.patch.object(fonts, "load", return_value=mock.Mock(getmask=lambda c: c.encode("utf-16"))):
+            with self.assertRaisesRegex(SystemExit, "right to left"):
+                fonts.check(inter, "שלום")
+
     def test_where_the_words_sit(self):
         def edges(**item):
             words = dict({"say": "Hello\nthere everyone", "fade": 0, "pos": [0.5, 0.5], "size": 0.06}, **item)

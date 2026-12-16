@@ -12,9 +12,10 @@ import difflib
 import os
 import re
 import sys
+import unicodedata
 from functools import lru_cache
 
-from PIL import ImageFont
+from PIL import ImageFont, features
 
 BUNDLED = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "fonts"))
 EXT = (".ttf", ".otf", ".ttc", ".otc")
@@ -105,6 +106,21 @@ def load(face, size):
     if variation:
         font.set_variation_by_name(variation)
     return font
+
+
+def check(face, say):
+    """Stop on words that would come out wrong in the film, where nobody might notice in time."""
+    font = load(face, 40)
+    boxes = {bytes(font.getmask(c)) for c in "\uffff\U000fffff"}       # what it draws for a letter it lacks
+    seen = [c for c in dict.fromkeys(say) if unicodedata.category(c)[0] in "LNPS"]
+    lost = "".join(c for c in seen if bytes(font.getmask(c)) in boxes)
+    if lost:
+        sys.exit(f"{face[0]} {face[1]} has no {lost} (in {say!r}). Choose a typeface that does.")
+    joined = any(unicodedata.bidirectional(c) in ("R", "AL") or "\u0900" <= c <= "\u0dff" or "\u0f00" <= c <= "\u109f"
+                 or "\u1780" <= c <= "\u17ff" for c in seen)
+    if joined and not features.check("raqm"):
+        sys.exit(f"{say!r} needs letters that join or run right to left, which this can't set. Make those words as a "
+                 "picture with another tool and bring it in as a source with \"made\".")
 
 
 def main():

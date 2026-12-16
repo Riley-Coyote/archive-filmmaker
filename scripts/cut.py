@@ -426,7 +426,9 @@ def typefaces(cut):
         for it in text_items(d):
             if it.get("align", "center") not in ALIGN:
                 sys.exit(f"Text align is left, center or right, not {it['align']!r}.")
-            found.add(face_for(it, cut.get("look", {})))
+            face = face_for(it, cut.get("look", {}))
+            fonts.check(face, it["say"])
+            found.add(face)
     return found
 
 

@@ -136,7 +136,7 @@ Black is `{"black": 1.5}`, where the number is seconds. It can have a `name` and
 | `color` | `[red, green, blue]` | `[232, 232, 228]`, just off white |
 | `shadow` | 0 to 1, over the film's `text_shadow` | The film's |
 
-If a typeface or style isn't there, the build stops and says what is. It never swaps in another. A font on one machine may be missing on the next, so a film that will travel is safer with the file in its project. Fonts have licences too: check one before paid work.
+If a typeface, a style or a letter isn't there, the build stops and says so. It never swaps in another face or leaves an empty box. Arabic, Hebrew and Indic scripts need joining that this can't do, so make those words as a picture and bring it in as a source. A font on one machine may be missing on the next, so a film that will travel is safer with the file in its project. Fonts have licences too: check one before paid work.
 
 ## Sound
 
