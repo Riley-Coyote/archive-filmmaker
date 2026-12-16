@@ -116,6 +116,9 @@ def load(path):
         entry = None
         if "key" in s:
             entry = ledger.get(s["key"])
+            if not entry and not os.path.exists(led_path):
+                sys.exit(f"No ledger at {led_path}. Keep the cut list in the project folder, beside footage, or say where "
+                         "the ledger is with \"footage\".")
             if not entry:
                 sys.exit(f"source {name}: key {s['key']} is not in {led_path}")
             p = entry["file"]

@@ -208,6 +208,12 @@ class Film(unittest.TestCase):
         self.assertIn("— owstu. Freesound, found through Openverse: https://example.org/ring (CC0)", credits)
         self.assertIn("from Freesound", credits.split("```")[1])
 
+    def test_a_cut_list_away_from_its_ledger_says_so(self):
+        self.cut["sources"]["red"] = {"key": "one"}
+        self.assertIn("No ledger at", self.tool("cut", "plan", "cut.json", success=False))
+        self.ledger(("two", "Harbour Bells", "by", "CC BY 4.0"))
+        self.assertIn("key one is not in", self.tool("cut", "plan", "cut.json", success=False))
+
     def test_one_credit_for_one_item(self):
         self.ledger(("one", "Pier at Noon", "by", "CC BY 4.0"))
         self.cut["sources"] = {"red": {"key": "one"}, "photo": {"file": "photo.png", "made": "a tinted frame", "uses": ["one"]}}
