@@ -20,19 +20,19 @@ unusual, ask the person to check with someone qualified.
 - **PD / CC0**: the holding institution says the item is public domain, has no known
   restrictions, or waived its rights.
 - **BY**: the licence lets anyone cut, grade and reuse it, commercially too, as long as the work
-  is credited. `check.py credits` writes the credit lines for the end card. The credit is the
+  is credited. `check credits` writes the credit lines to show. The credit is the
   whole price, so pay it properly: every licensed item gets its own line.
 - **SA (share-alike)**: as BY, and the film made with it must be released under the same licence
   (BY-SA, usually version 4.0). That means others may reuse the film itself under those terms.
   For an open launch film that is usually fine; for a film you mean to sell or license
-  exclusively, it isn't. `check.py rights` names the licence the film must carry. GFDL (seen on
+  exclusively, it isn't. `check rights` names the licence the film must carry. GFDL (seen on
   older Commons uploads) is treated as share-alike.
 - **NC (non-commercial)**: fine for an art film posted for its own sake. Not for ads, sponsored
   posts, client work or anything promoting a product. Mark such a cut `"commercial": true` in
-  cut.json and `check.py rights` fails on any NC item. Promotion of your own project or company
+  cut.json and `check rights` fails on any NC item. Promotion of your own project or company
   generally counts as commercial: when in doubt, leave NC material out of it.
 - **SA and NC can't share a cut.** BY-SA makes the film allow commercial reuse; NC forbids it.
-  `check.py rights` fails if both are in one cut (BY-NC-SA material is the exception: it can sit
+  `check rights` fails if both are in one cut (BY-NC-SA material is the exception: it can sit
   with NC material, and the film then carries BY-NC-SA).
 - **ND**: a no-derivatives licence allows only verbatim copies. Any edit at all breaks it, so
   these are hidden in searches and refused by fetch.
@@ -54,8 +54,8 @@ elsewhere (rightsstatements.org "No Copyright – United States"); the basis say
 ## How to credit
 
 Creative Commons asks for **title, author, source and licence** (with a link to the licence where
-the medium allows one; in a film, the licence name on the end card plus links in the post or
-description is the norm). `check.py credits` writes:
+the medium allows one; in a film, the licence name on screen plus links in the post or
+description is the norm). `check credits` writes:
 
 - a full list with every item's page and licence link (for the post, the description, or a
   credits page),
@@ -63,10 +63,15 @@ description is the norm). `check.py credits` writes:
   public-domain libraries in one line, and the film's own licence if share-alike requires one,
 - a one-line caption for the post.
 
-Put required credits at the end of the film. Courtesy credits for public-domain libraries can stay in the accompanying document. If the film's length is fixed (a 2:30 film, say), budget the
-end card's seconds in the treatment: one licensed line is readable in about 1.5 s, a card of
-six in about 5 s. Credits can also scroll, or a short card can say "Full credits in the
+Show required credits in the film. The end is the usual place, and anywhere they can be read will
+do. Courtesy credits for public-domain libraries can stay in the accompanying document. If the
+film's length is fixed, leave time for them: one licensed line is readable in about 1.5 s, a card
+of six in about 5 s. Credits can also scroll, or a short card can say "Full credits in the
 description" when the post itself carries the complete list with links.
+
+A piece you build out of archive items (a split screen, a double exposure, an animated
+photograph) keeps the terms of everything inside it. List those items under `uses` in the cut
+list and the checks and credits include them.
 
 If a library supplies its own attribution text (Commons' `Attribution` field, Openverse's
 `attribution`), it is kept in the ledger under `rights.attribution`. When it differs from the

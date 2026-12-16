@@ -151,6 +151,16 @@ def when(spec, key, shots, fps, default=0.0):
     return t + float(at.get("offset", 0))
 
 
+def lasts(cue, key, at, shots, fps):
+    """How long a cue plays: its own length, or until a moment in the film."""
+    if key not in cue and "until" not in cue:
+        sys.exit(f"The sound from {cue['src']} needs \"{key}\" or \"until\".")
+    length = when(cue, "until", shots, fps) - at if "until" in cue else float(cue[key])
+    if length <= 0:
+        sys.exit(f"The sound from {cue['src']} ends before it begins: check its \"at\", \"until\" and \"{key}\".")
+    return length
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cut")
@@ -177,7 +187,7 @@ def main():
     for b in snd.get("beds", []):
         src = sources[b["src"]]
         b_at = when(b, "at", shots, fps)
-        blen = when(b, "until", shots, fps) - b_at if "until" in b else float(b["len"])
+        blen = lasts(b, "len", b_at, shots, fps)
         if b.get("type", "freeze") == "freeze":
             nfft = int(b.get("nfft", 8192))
             seg = decode(src.path, float(b["in"]), float(b.get("dur", 1.5)), rate, b.get("pre_af"), mono=True)
@@ -204,16 +214,17 @@ def main():
     held = np.zeros(n, bool)
     for c in snd.get("clips", []):
         src = sources[c["src"]]
-        x = decode(src.path, float(c["in"]), float(c["dur"]), rate, c.get("af"))
+        c_at = when(c, "at", shots, fps)
+        c_len = lasts(c, "dur", c_at, shots, fps)
+        x = decode(src.path, float(c["in"]), c_len, rate, c.get("af"))
         if not len(x):
             sys.exit(f"No audio from {src.path} at {c['in']}")
         x = fades(x * 10 ** (float(c.get("gain", 0)) / 20), rate, float(c.get("fade_in", 0.02)), float(c.get("fade_out", 0.05)))
-        c_at = when(c, "at", shots, fps)
         put(voice, x, c_at)
         if c.get("duck", True):
             s0 = int(round(c_at * rate))
             held[max(0,s0):s0 + len(x)] = True
-        print(f"clip  {c['src']} {c['in']}–{float(c['in']) + float(c['dur']):.2f} @ {c_at:.2f}–{c_at + float(c['dur']):.2f}s")
+        print(f"clip  {c['src']} {c['in']}–{float(c['in']) + c_len:.2f} @ {c_at:.2f}–{c_at + c_len:.2f}s")
 
     if duck and held.any():
         # beds dip under every clip that ducks (all of them unless "duck": false); the dip starts a

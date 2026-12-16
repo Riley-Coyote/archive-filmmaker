@@ -12,7 +12,7 @@ Archive Filmmaker searches across 17 collections, follows clues in the records a
 
 ## Get the skill
 
-**[Download the 1.1 beta ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/download/v1.1.0-beta.1/archive-filmmaker.zip)** · [Stable 1.0 ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [Release notes](https://github.com/Riley-Coyote/archive-filmmaker/releases/tag/v1.1.0-beta.1)
+**[Download the 1.1 beta ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/download/v1.1.0-beta.6/archive-filmmaker.zip)** · [Stable 1.0 ZIP](https://github.com/Riley-Coyote/archive-filmmaker/releases/latest/download/archive-filmmaker.zip) · [Release notes](https://github.com/Riley-Coyote/archive-filmmaker/releases/tag/v1.1.0-beta.6)
 
 The instructions below cover the beta, which adds guided setup and versioned previews. For the stable release, follow the [1.0 instructions](https://github.com/Riley-Coyote/archive-filmmaker/blob/v1.0.0/README.md).
 
@@ -45,6 +45,28 @@ You can ask to see the source material first, give the editor free rein, or come
 
 Each preview and finished cut gets its own folder. You can go back to the earlier ending. If you plan to use the film in an ad or client project, say so at the start so the editor can exclude noncommercial sources.
 
+## The film is yours
+
+The skill knows the archives, the rights and the tools. What the film is belongs to you and the agent you're working with. It has no house style: nothing is added to the footage unless somebody asks, words can be set in any typeface on the machine, and the [craft notes](references/craft.md) say what a choice tends to do without saying which one to make. The only firm rules are the ones other people depend on. The material is real, credits are paid, fiction isn't passed off as fact, and the film gets watched before it's handed over.
+
+## Tell a story nobody filmed
+
+Ask for a feeling, a character or an impossible situation. The editor can write an original story, cast it from different films and build a new soundtrack from recorded sounds. Fiction is identified in the finished work. A request for a true story stays grounded in the records.
+
+> Make an eerie film about a town where the weather forecast starts predicting people's dreams.
+
+> Make a deadpan comedy about two elevators trying to meet. Give them a happy ending.
+
+> Tell me a love story between two people who never appear in the same film.
+
+[How the editor builds a new story](references/story.md#making-an-original-story)
+
+## Looking for something obscure?
+
+> Find me something almost nobody has seen. Start with a home movie or an old sales film. Surprise me.
+
+The editor can use `--obscure` with scout or search to explore a deeper pool of candidates. It looks for home movies, outtakes, classroom films and advertising. When the Internet Archive reports a download count, the shortlist shows it alongside other clues. Even a very low count tells us about only one copy. [How discovery works](references/story.md#looking-beyond-familiar-clips).
+
 ## What you need
 
 **No API key is required to start.** You need a chat environment that can run Python and FFmpeg, write local files and reach the archives. A chat that can only generate text can help plan a film but cannot render one.
@@ -54,9 +76,11 @@ For local use, Python 3.12 is a good starting point. On the first edit, the assi
 ## How it works
 
 - **Find the story.** [Scout](scripts/scout.py) searches several phrases at once, groups duplicate results and keeps links to the records. The [story guide](references/story.md) helps the editor follow details across collections.
-- **Choose the shots.** [Selects](scripts/selects.py) samples scenes and creates contact sheets with timecodes. It can find compositions with similar light and edges across different reels.
+- **Choose the shots.** [Selects](scripts/selects.py) makes contact sheets from all the way through each reel, at different moments every time, so two filmmakers with the same footage start from different pictures. It can find compositions with similar light and edges across different reels.
+- **Cut it your way.** Dissolves, moves, speed changes, grades and any typeface come from [one cut list](references/cutlist.md). A split screen or anything else built by hand comes in as a source and keeps the credits of whatever is inside it.
 - **Build the sound.** A fragment of a record can become a sustained score. The optional [audio tools](references/hearing.md) help compare passages, map a mix and check speech. The pictures come from archival material. A synthetic narrator is optional, requested explicitly and credited.
-- **Revise the cut.** [Make](scripts/make.py) reuses unchanged shots, rebuilds affected dissolves and checks the finished file for missing frames and mismatched sound. Each version includes a review sheet, a timeline, source records and credits. Keep the project and its footage together for future edits.
+- **Revise the cut.** [Make](scripts/make.py) reuses unchanged shots during editing, rebuilds affected dissolves and checks the finished file for missing frames and mismatched sound. Each version includes a review sheet, a timeline, source records and credits. Keep the project and its footage together for future edits.
+- **Save disk space.** A successful master export clears verified temporary shots automatically. Keep them for more edits with `--keep-cache`. See [shot cache](references/runtime.md#shot-cache) for a dry run and manual cleanup.
 
 See [SKILL.md](SKILL.md) for the complete workflow and [the timeline format](references/cutlist.md) for manual editing.
 
@@ -81,7 +105,9 @@ Wikimedia Commons, Europeana, Internet Archive, Library of Congress, Smithsonian
 
 ## Optional keys
 
-Set these as environment variables if you need a particular collection or a higher request limit. Searches across all libraries skip services that require a missing key.
+Set these as environment variables if you need a particular collection or a higher request limit. General searches skip optional services without keys. If the first collections return no candidates, the default scout tries other collections. You can search Freesound recordings indexed by Openverse without a key. For a direct NYPL or DVIDS search, configure the corresponding variable below.
+
+A search returning no matches can often be improved by trying a shorter phrase. If a service refuses the request or reaches its quota, the other libraries can still return results. The [Library of Congress](https://www.loc.gov/apis/json-and-yaml/working-within-limits/) requires no API key. The Smithsonian demo quota is limited.
 
 | Variable | For | Where to get it |
 |---|---|---|
@@ -89,7 +115,7 @@ Set these as environment variables if you need a particular collection or a high
 | `SI_API_KEY` | Smithsonian (the shared demo key runs out fast) | https://api.data.gov/signup |
 | `NYPL_API_TOKEN` | New York Public Library (required) | https://api.repo.nypl.org/sign_up |
 | `DVIDS_API_KEY` | DVIDS (required) | https://api.dvidshub.net |
-| `FREESOUND_API_KEY` | Freesound (required) | https://freesound.org/apiv2/apply |
+| `FREESOUND_API_KEY` | Freesound direct API (optional) | https://freesound.org/apiv2/apply |
 | `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` | Openverse (anonymous searches get throttled) | Register a free app: see `references/sources.md` |
 | `EUROPEANA_API_KEY` | Europeana (optional; the demo key works for light use) | Europeana's API pages |
 

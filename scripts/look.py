@@ -39,7 +39,8 @@ def probe(path):
         sar = v.get("sample_aspect_ratio", "1:1")
         sn, sd = (sar.split(":") + ["1"])[:2] if sar not in ("0:1", "N/A") else ("1", "1")
         info.update(width=int(v["width"]), height=int(v["height"]), fps=round(int(num) / max(int(den), 1), 3),
-                    sar=f"{sn}:{sd}", codec=v.get("codec_name"), field_order=v.get("field_order", "unknown"))
+                    sar=f"{sn}:{sd}", codec=v.get("codec_name"), field_order=v.get("field_order", "unknown"),
+                    matrix=v.get("color_space", ""))
         w = int(v["width"]) * int(sn) / max(int(sd), 1)
         info["display"] = [int(round(w / 2) * 2), int(v["height"])]
     if a:

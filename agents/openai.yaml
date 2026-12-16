@@ -1,4 +1,4 @@
 interface:
   display_name: "Archive Filmmaker"
-  short_description: "Turn a story into a film using real archive footage"
-  default_prompt: "Use $archive-filmmaker to find a true story about a place people left behind and make a short film from the archives."
+  short_description: "Make films of any kind from real archive footage and sound"
+  default_prompt: "Use $archive-filmmaker to find something in the archives that surprises you, and make a short film out of it."

@@ -13,12 +13,16 @@ text, fades, and a dissolve into the next shot.
 Pipeline per shot: ffmpeg decodes the source range with its prep (inverse telecine, deinterlace,
 denoise), retimes it (frame blending when slowed) and applies the colour grade; Python places it
 in the frame with sub-pixel accuracy (smooth moves, even on stills), mixes dissolves, draws bars,
-text and fades; a second ffmpeg adds grain, glow and vignette and encodes. Each shot's file holds
-its own dissolve into the next, so the files join with -c copy.
+text and fades; a second ffmpeg encodes, with any grain, glow and vignette the cut list asks for.
+Each shot's file holds its own dissolve into the next, so the files join with -c copy.
+
+Nothing is added to the picture that the cut list doesn't ask for. Colour goes out as it came in,
+and a still stays still unless it is given somewhere to go.
 """
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import math
 import os
@@ -31,7 +35,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from look import probe, IMAGE_EXT  # noqa: E402
+import fonts  # noqa: E402
+from look import probe  # noqa: E402
+
+VERSION = "1.1-beta.6"
+PLAIN = {"grade": "none", "grain": 0, "vignette": 0, "still_push": 1, "levels_out": [0, 1]}
+# What versions before 1.1 beta 6 added when a cut list said nothing about it.
+BEFORE_BETA_6 = {"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05, "levels_out": [0.02, 0.965]}
 
 PREP = {
     "none": "",
@@ -58,6 +68,10 @@ class Source:
     prep: str = "none"
     denoise: float = 0.0
     ledger: dict | None = None
+    uses: list = field(default_factory=list)   # ledger entries inside a piece built for the film
+    matrix: str = ""                           # how the file says its colour is stored, if it does
+    full: tuple = ()                           # its whole size, when w and h are only the part being kept
+    keep: str = ""                             # ffmpeg crop that leaves that part
 
 
 @dataclass
@@ -73,17 +87,38 @@ class Shot:
         return self.d.get(f"{key}_{fmt}", self.d.get(key, default))
 
 
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def keep_part(src, crop):
+    """Use only part of every frame: [left, top, right, bottom] as fractions. For black edges printed into a film."""
+    src.full = (src.w, src.h)
+    if crop is None:
+        return
+    if len(crop) != 4 or not (0 <= crop[0] < crop[2] <= 1 and 0 <= crop[1] < crop[3] <= 1):
+        sys.exit(f"source {src.name}: crop is [left, top, right, bottom], each from 0 to 1.")
+    x, y = int(crop[0] * src.w) // 2 * 2, int(crop[1] * src.h) // 2 * 2
+    src.w, src.h = max(2, int(crop[2] * src.w - x) // 2 * 2), max(2, int(crop[3] * src.h - y) // 2 * 2)
+    src.keep = f"crop={src.w}:{src.h}:{x}:{y}"
+
+
 def load(path):
-    base = os.path.dirname(os.path.abspath(path))
-    cut = json.load(open(path))
+    global _folder
+    _folder = base = os.path.dirname(os.path.abspath(path))
+    cut = read_json(path)
     fps = float(cut.get("fps", 24))
     led_path = os.path.join(base, cut.get("footage", "footage/ledger.json"))
-    ledger = {e["key"]: e for e in json.load(open(led_path))} if os.path.exists(led_path) else {}
+    ledger = {e["key"]: e for e in read_json(led_path)} if os.path.exists(led_path) else {}
     sources = {}
     for name, s in cut.get("sources", {}).items():
         entry = None
         if "key" in s:
             entry = ledger.get(s["key"])
+            if not entry and not os.path.exists(led_path):
+                sys.exit(f"No ledger at {led_path}. Keep the cut list in the project folder, beside footage, or say where "
+                         "the ledger is with \"footage\".")
             if not entry:
                 sys.exit(f"source {name}: key {s['key']} is not in {led_path}")
             p = entry["file"]
@@ -92,20 +127,26 @@ def load(path):
             p = s["file"] if os.path.isabs(s["file"]) else os.path.join(base, s["file"])
         if not os.path.exists(p):
             sys.exit(f"source {name}: {p} does not exist")
+        unknown = [k for k in s.get("uses", []) if k not in ledger]
+        if unknown:
+            sys.exit(f"source {name}: \"uses\" names {', '.join(unknown)}, not in {led_path}")
+        uses = [ledger[k] for k in s.get("uses", [])]
         info = probe(p)
         if info["kind"] == "image":
-            sources[name] = Source(name, p, "image", info["width"], info["height"], ledger=entry)
+            sources[name] = Source(name, p, "image", info["width"], info["height"], ledger=entry, uses=uses)
         elif info["kind"] == "audio":
-            sources[name] = Source(name, p, "audio", 0, 0, 0, info.get("duration", 0), ledger=entry)
+            sources[name] = Source(name, p, "audio", 0, 0, 0, info.get("duration", 0), ledger=entry, uses=uses)
         else:
             w, h = info["display"]
             sources[name] = Source(name, p, "video", w, h, info.get("fps", 0), info.get("duration", 0),
-                                   s.get("prep", "none"), float(s.get("denoise", 0)), ledger=entry)
+                                   s.get("prep", "none"), float(s.get("denoise", 0)), ledger=entry, uses=uses,
+                                   matrix=info.get("matrix", ""))
+        keep_part(sources[name], s.get("crop"))
     if not cut.get("shots") or not 0 < fps <= 240:
         sys.exit("The cut needs shots and a valid frame rate.")
     shots, f = [], 0
     for i, d in enumerate(cut["shots"]):
-        if "black" in d and "src" not in d:
+        if "black" in d and "src" not in d and d["black"] is not True:   # {"black": 3}, or {"black": true, "dur": 3}
             d = dict(d, dur=d["black"])
         src = sources.get(d.get("src")) if d.get("src") else None
         if d.get("src") and not src:
@@ -123,6 +164,12 @@ def load(path):
         s.f0 = f
         f += s.n - s.dis
     return cut, fps, sources, shots, base
+
+
+def colour_in(src):
+    """Files that don't say how their colour is stored are read the way players read them:
+    BT.709 for high definition. ffmpeg would assume BT.601, which shifts every hue a little."""
+    return ["setparams=colorspace=bt709"] if not src.matrix and (src.h >= 720 or src.w >= 1280) else []
 
 
 # ------------------------------------------------------------------ grading (ffmpeg, at source size)
@@ -165,10 +212,10 @@ def grade_vf(name, o):
     return vf
 
 
-def levels_lut(lo, hi, gamma=1.0, floor=0.02, ceil=0.965):
+def levels_lut(lo, hi, gamma=1.0, out=(0, 1)):
     x = np.arange(256, dtype=np.float32) / 255.0
     y = np.clip((x - lo) / max(hi - lo, 1e-3), 0, 1) ** gamma
-    y = floor + (ceil - floor) * y
+    y = out[0] + (out[1] - out[0]) * y
     return np.clip(y * 255 + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -184,7 +231,7 @@ class Reader:
         self.proc = None
         self.last = None
         src = shot.src
-        gname = d.get("grade", look.get("grade", "natural"))
+        gname = d.get("grade", look.get("grade", "none"))
         gopts = dict(look.get("grade_opts", {}), **d.get("grade_opts", {}))
         vf_grade = grade_vf(gname, gopts)
         speed = float(d.get("speed", 1.0))
@@ -201,10 +248,12 @@ class Reader:
             pre = 0.6 if src.prep in ("ivtc", "decimate") else 0.0
             ss = max(0.0, tin - pre)
             pre = tin - ss
-            chain = []
+            chain = colour_in(src)
             if PREP.get(src.prep):
                 chain.append(PREP[src.prep])
-            chain.append(f"scale={self.sw}:{self.sh}:flags=lanczos,setsar=1")
+            chain.append(f"scale={src.full[0]}:{src.full[1]}:flags=lanczos,setsar=1")
+            if src.keep:
+                chain.append(src.keep)
             if src.denoise:
                 dn = src.denoise
                 chain.append(f"hqdn3d={dn}:{dn}:{dn * 2.5}:{dn * 2.5}")
@@ -227,17 +276,18 @@ class Reader:
     def _grab_still(self, src, d, vf_grade):
         if src.kind == "image":
             cmd = ["ffmpeg", "-v", "error", "-i", src.path]
-            pre = []
+            pre = [src.keep] if src.keep else []
         else:
             cmd = ["ffmpeg", "-v", "error", "-ss", f"{float(d.get('in', 0)):.3f}", "-i", src.path]
-            pre = [PREP[src.prep]] if PREP.get(src.prep) else []
-            pre.append(f"scale={src.w}:{src.h}:flags=lanczos,setsar=1")
+            pre = colour_in(src) + ([PREP[src.prep]] if PREP.get(src.prep) else [])
+            pre.append(f"scale={src.full[0]}:{src.full[1]}:flags=lanczos,setsar=1" + ("," + src.keep if src.keep else ""))
         chain = pre + vf_grade + ["format=bgr24"]
         out = subprocess.run(cmd + ["-frames:v", "1", "-vf", ",".join(chain), "-f", "image2pipe", "-vcodec", "png", "-"],
                              capture_output=True).stdout
         img = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR) if out else None
         if img is None:
-            sys.exit(f"could not read a frame from {src.path}")
+            sys.exit(f"{src.name}: no picture at {float(d.get('in', 0)):.2f}s" +
+                     (f" (it runs {src.duration:.2f}s)." if src.kind == "video" else f": {src.path} can't be read."))
         big = max(img.shape[:2])
         if big > 5760:  # a 50-megapixel scan: keep 3x headroom over 1080p-4K framing, drop the rest once
             f = 5760 / big
@@ -248,6 +298,7 @@ class Reader:
         lv = d.get("levels", look.get("levels"))
         if lv in (None, False):
             return None
+        out = self.s.d.get("levels_out", look.get("levels_out", (0, 1)))
         if lv == "auto":
             samples = []
             if self.still is not None:
@@ -258,14 +309,14 @@ class Reader:
                 for frac in (0.15, 0.5, 0.85):
                     t = tin + frac * self.s.n / self.fps * sp
                     img = self._grab_still(self.s.src, dict(self.s.d, **{"in": t}),
-                                           grade_vf(self.s.d.get("grade", look.get("grade", "natural")), gopts))
+                                           grade_vf(self.s.d.get("grade", look.get("grade", "none")), gopts))
                     samples.append(img)
             Y = np.concatenate([cv2.cvtColor(x, cv2.COLOR_BGR2GRAY).ravel() for x in samples])
             lo, hi = np.percentile(Y, [0.5, 99.7]) / 255.0
-            return levels_lut(float(lo), float(hi))
+            return levels_lut(float(lo), float(hi), out=out)
         lo, hi = lv[0], lv[1]
         g = lv[2] if len(lv) > 2 else 1.0
-        return levels_lut(lo, hi, g)
+        return levels_lut(lo, hi, g, out)
 
     def _read_raw(self):
         b = self.proc.stdout.read(self.fsize)
@@ -314,18 +365,46 @@ def crop_rect(sw, sh, aspect, cx, cy, z):
         w = sw
         h = sw / aspect
     w, h = w / z, h / z
-    x = min(max(cx * sw - w / 2, 0), sw - w)
-    y = min(max(cy * sh - h / 2, 0), sh - h)
+    # zoomed in, the view stays inside the picture; zoomed out past an edge, the picture stays inside the view
+    x = min(max(cx * sw - w / 2, min(0, sw - w)), max(0, sw - w))
+    y = min(max(cy * sh - h / 2, min(0, sh - h)), max(0, sh - h))
     return x, y, w, h
+
+
+def framing(value, sw, sh, aspect):
+    """"whole" is the zoom that shows all of a picture, whatever its shape."""
+    return [0.5, 0.5, min(sw / sh / aspect, aspect * sh / sw)] if value == "whole" else value
 
 
 def place(img, W, H, box, dx=0.0, dy=0.0):
     sh, sw = img.shape[:2]
     x, y, w, h = crop_rect(sw, sh, W / H, *box)
     s = W / w
-    M = np.float32([[s, 0, -x * s + dx], [0, s, -y * s + dy]])
-    interp = cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA
-    return cv2.warpAffine(img, M, (W, H), flags=interp, borderMode=cv2.BORDER_REFLECT)
+
+    def sample(im):
+        fx, fy = sw / im.shape[1], sh / im.shape[0]
+        M = np.float32([[s * fx, 0, ((fx - 1) / 2 - x) * s + dx], [0, s * fy, ((fy - 1) / 2 - y) * s + dy]])
+        return cv2.warpAffine(im, M, (W, H), flags=cv2.INTER_CUBIC if s > 1 else cv2.INTER_LINEAR,
+                              borderMode=cv2.BORDER_REFLECT)
+
+    # shown much smaller than it is, a picture is halved first, or fine lines shimmer as it moves;
+    # blending neighbouring halvings keeps a zoom from stepping between them
+    small = max(0.0, math.log2(1 / s) - 0.4)
+    for _ in range(int(small)):
+        img = cv2.resize(img, (max(img.shape[1] // 2, 1), max(img.shape[0] // 2, 1)), interpolation=cv2.INTER_AREA)
+    out = sample(img)
+    if small % 1 > 0.01:
+        half = cv2.resize(img, (max(img.shape[1] // 2, 1), max(img.shape[0] // 2, 1)), interpolation=cv2.INTER_AREA)
+        out = cv2.addWeighted(out, 1 - small % 1, sample(half), small % 1, 0)
+
+    # black beyond the picture's edges, with a soft last pixel so a moving edge doesn't jump
+    for size, at, seen, shift, axis in ((sw, x, w, dx, 1), (sh, y, h, dy, 0)):
+        if seen > size + 0.01:
+            i = np.arange(out.shape[axis])
+            cover = np.clip(np.minimum(i + 0.5, (size - 0.5 - at) * s + shift)
+                            - np.maximum(i - 0.5, (-0.5 - at) * s + shift), 0, 1)
+            out = (out * (cover[None, :, None] if axis else cover[:, None, None]) + 0.5).astype(np.uint8)
+    return out
 
 
 def bars_mask(frame, aspect):
@@ -351,52 +430,62 @@ def bars_mask(frame, aspect):
     return frame
 
 
-_FONT_DIRS = [os.path.join(HERE, "..", "assets", "fonts"), "/usr/share/fonts/opentype/inter",
-              os.path.expanduser("~/Library/Fonts"), "/Library/Fonts"]
-_font_cache = {}
-
-
-def font(weight, size):
-    from PIL import ImageFont
-    key = (weight, size)
-    if key in _font_cache:
-        return _font_cache[key]
-    for d in _FONT_DIRS:
-        for name in (f"Inter-{weight}.otf", f"Inter-{weight}.ttf", "Inter-Regular.otf"):
-            p = os.path.join(d, name)
-            if os.path.exists(p):
-                _font_cache[key] = ImageFont.truetype(p, size)
-                return _font_cache[key]
-    for p in ("/System/Library/Fonts/Helvetica.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
-        if os.path.exists(p):
-            _font_cache[key] = ImageFont.truetype(p, size)
-            return _font_cache[key]
-    _font_cache[key] = ImageFont.load_default()
-    return _font_cache[key]
-
-
+ALIGN = {"left": 0.0, "center": 0.5, "right": 1.0}
+_folder = "."      # the cut list's folder: font files are named from there, like every other path in it
 _text_cache = {}
 
 
-def text_mask(say, size, weight, tracking):
+def text_items(d):
+    for key, items in d.items():
+        if key == "text" or key.startswith("text_"):
+            yield from items or []
+
+
+def face_for(item, look):
+    return fonts.resolve(item.get("font", look.get("font")), item.get("weight", look.get("weight")), _folder)
+
+
+def typefaces(cut):
+    """Every face the cut asks for. Called before rendering, so a missing one stops there and not halfway."""
+    found = set()
+    for d in cut["shots"]:
+        for it in text_items(d):
+            if it.get("align", "center") not in ALIGN:
+                sys.exit(f"Text align is left, center or right, not {it['align']!r}.")
+            pos = it.get("pos", "lower")
+            if not (isinstance(pos, list) and len(pos) == 2) and pos not in POS:
+                sys.exit(f"Text pos is {', '.join(POS)} or [x, y], not {pos!r}.")
+            face = face_for(it, cut.get("look", {}))
+            fonts.check(face, it["say"])
+            found.add(face)
+    return found
+
+
+def text_mask(say, size, face, tracking, leading, align):
     from PIL import Image, ImageDraw
-    key = (say, size, weight, tracking)
+    key = (say, size, face, tracking, leading, align)
     if key in _text_cache:
         return _text_cache[key]
-    f = font(weight, size)
+    f = fonts.load(face, size)
     lines = say.split("\n")
     asc, desc = f.getmetrics()
-    lh = int(round((asc + desc) * 1.22))
+    lh = int(round((asc + desc) * leading))
 
     def width(line):
         return int(sum(f.getlength(c) for c in line) + tracking * size * max(len(line) - 1, 0)) if tracking else int(f.getlength(line))
-    Wm = max(width(l) for l in lines) + 8
-    Hm = lh * len(lines) + 8
+    # slanted letters and swashes reach past their own width, and tight leading past the last line
+    over = 0
+    for j, line in enumerate(lines):
+        x0, y0, x1, y1 = f.getbbox(line or " ")
+        over = max(over, -x0, x1 - f.getlength(line), -y0, j * lh + y1 - lh * len(lines))
+    pad = 4 + math.ceil(over)
+    widest = max(width(l) for l in lines)
+    Wm, Hm = widest + 2 * pad, lh * len(lines) + 2 * pad
     im = Image.new("L", (Wm, Hm), 0)
     dr = ImageDraw.Draw(im)
     for j, line in enumerate(lines):
-        x = (Wm - width(line)) / 2
-        y = 4 + j * lh
+        x = pad + (widest - width(line)) * ALIGN[align]
+        y = pad + j * lh
         if tracking:
             for c in line:
                 dr.text((x, y), c, font=f, fill=255)
@@ -404,7 +493,7 @@ def text_mask(say, size, weight, tracking):
         else:
             dr.text((x, y), line, font=f, fill=255)
     a = np.asarray(im, np.float32) / 255.0
-    _text_cache[key] = (a, asc + 4)
+    _text_cache[key] = (a, pad)
     return _text_cache[key]
 
 
@@ -425,7 +514,20 @@ def shade(frame, a, x0, y0, size, strength):
     frame[ys:ye, xs:xe] = (frame[ys:ye, xs:xe].astype(np.float32) * (1 - sub)).astype(np.uint8)
 
 
-def draw_text(frame, t_local, items, shadow=0.0):
+def set_words(it, look, W, H):
+    """The words as a mask, where its corner goes, and the size of the type in pixels."""
+    size = int(round(H * float(it.get("size", 0.045)) if it.get("size", 0.045) < 1 else it["size"]))
+    align = it.get("align", "center")
+    mask, pad = text_mask(it["say"], size, face_for(it, look), float(it.get("tracking", 0)),
+                          float(it.get("leading", 1.22)), align)
+    pos = it.get("pos", "lower")
+    # a named height keeps aligned text off the edge; with [x, y], x is where the text's own edge sits
+    cx, cy = pos if isinstance(pos, list) else (0.07 + 0.86 * ALIGN[align], POS[pos])
+    h, w = mask.shape
+    return mask, pad, int(round(cx * W - pad - (w - 2 * pad) * ALIGN[align])), int(round(cy * H - h / 2)), size
+
+
+def draw_text(frame, t_local, items, look):
     H, W = frame.shape[:2]
     for it in items or []:
         at, dur = float(it.get("at", 0)), float(it.get("dur", 3))
@@ -434,17 +536,12 @@ def draw_text(frame, t_local, items, shadow=0.0):
             continue
         u = t_local - at
         alpha = min(1.0, u / fade if fade else 1.0, (dur - u) / fade if fade else 1.0)
-        size = int(round(H * float(it.get("size", 0.045)) if it.get("size", 0.045) < 1 else it["size"]))
-        a, base = text_mask(it["say"], size, it.get("weight", "Regular"), float(it.get("tracking", 0)))
-        pos = it.get("pos", "lower")
-        cx, cy = (pos if isinstance(pos, list) else (0.5, POS.get(pos, 0.76)))
+        a, _, x0, y0, size = set_words(it, look, W, H)
         h, w = a.shape
-        x0 = int(round(cx * W - w / 2))
-        y0 = int(round(cy * H - h / 2))
         xs, ys, xe, ye = max(0, x0), max(0, y0), min(W, x0 + w), min(H, y0 + h)
         if xe <= xs or ye <= ys:
             continue
-        sh = float(it.get("shadow", shadow))
+        sh = float(it.get("shadow", look.get("text_shadow", 0.0)))
         if sh > 0:
             shade(frame, a, x0, y0, size, sh * alpha)
         sub = a[ys - y0:ye - y0, xs - x0:xe - x0][..., None] * alpha
@@ -462,14 +559,14 @@ def smooth_noise(f, seed, rate=0.35):
 
 
 def compose(shot: Shot, reader: Reader, fmt, W, H, fps, look, k, film_f):
-    """Local frame k of a shot, finished except for the encoder's grain and vignette."""
+    """Local frame k of a shot, finished except for any grain, glow and vignette."""
     d = shot.d
     img = reader.next()
     p = ease(k / max(shot.n - 1, 1), shot.get("ease", fmt, "inout"))
-    fr = shot.get("frame", fmt, [0.5, 0.5, 1.0])
-    to = shot.get("to", fmt, None)
+    fr = framing(shot.get("frame", fmt, look.get("frame", [0.5, 0.5, 1.0])), img.shape[1], img.shape[0], W / H)
+    to = framing(shot.get("to", fmt, None), img.shape[1], img.shape[0], W / H)
     if to is None and shot.src is not None and (shot.src.kind == "image" or float(d.get("speed", 1)) == 0):
-        to = [fr[0], fr[1], fr[2] * float(look.get("still_push", 1.05))]  # stills always breathe a little
+        to = [fr[0], fr[1], fr[2] * float(look.get("still_push", 1))]
     box = [a + (b - a) * p for a, b in zip(fr, to)] if to else fr
     weave = float(look.get("weave", 0))
     dx = weave * smooth_noise(film_f, 11) if weave else 0.0
@@ -500,7 +597,7 @@ def compose(shot: Shot, reader: Reader, fmt, W, H, fps, look, k, film_f):
     else:
         aspect = b0
     out = bars_mask(out, aspect)
-    return draw_text(out, t, shot.get("text", fmt, []), float(look.get("text_shadow", 0.0)))
+    return draw_text(out, t, shot.get("text", fmt, []), look)
 
 
 def mix(a, b, alpha):
@@ -512,13 +609,14 @@ def mix(a, b, alpha):
 def look_vf(look, W, H):
     """The finishing chain on the whole frame: glow (in RGB), then luma-only grain and vignette."""
     glow = float(look.get("glow", 0))
-    g = float(look.get("grain", 0.35))
-    v = float(look.get("vignette", 0.25))
-    parts = ["format=yuv420p"]
+    g = float(look.get("grain", 0))
+    v = float(look.get("vignette", 0))
+    parts = ["scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
     if g > 0:
         parts.append(f"noise=c0s={g * 14:.1f}:c0f=t")
     if v > 0:
         parts.append(f"vignette=angle={0.15 + 0.55 * v:.3f}")
+    parts.append("setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
     if glow > 0:
         sigma = max(4, W / 160)
         return ("format=gbrp,split[a][b];[b]curves=all='0/0 0.72/0 1/1',gblur=sigma=%.1f,colorchannelmixer=rr=1:gg=0.62:bb=0.38[h];"
@@ -532,7 +630,8 @@ def encoder(out_path, W, H, fps, look, crf, maxrate):
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(fps),
            "-i", "-", flag, vf, "-c:v", "libx264", "-preset", look.get("preset", "veryfast"), "-crf", str(crf),
            "-maxrate", maxrate, "-bufsize", f"{int(float(maxrate.rstrip('M')) * 2)}M",
-           "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", str(fps), "-an", out_path]
+           "-profile:v", "high", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
+           "-colorspace", "bt709", "-color_range", "tv", "-r", str(fps), "-an", out_path]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, bufsize=10 ** 7)
 
 
@@ -545,10 +644,29 @@ def fmt_size(cut, fmt):
     return sizes[fmt]
 
 
+def begun_before_beta_6(cut, base):
+    """A film with cuts from an older version counted on a look that is no longer added."""
+    missing = {k: v for k, v in BEFORE_BETA_6.items() if k not in cut.get("look", {})}
+    if not missing or cut.get("made_with"):
+        return None
+    for path in glob.glob(os.path.join(glob.escape(base), "exports", "*", "timeline.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                older = "made_with" not in json.load(f)
+        except (OSError, ValueError):
+            continue
+        if older:
+            return ("earlier cuts of this film were made when the tool added its own grade, grain, dark corners and "
+                    f"a slow push on stills, and softened levels. It adds nothing now. To match them, put {json.dumps(missing)[1:-1]} in \"look\"")
+    return None
+
+
 def cmd_plan(cut, fps, sources, shots, base):
+    old = begun_before_beta_6(cut, base)
+    typefaces(cut)
     total = shots[-1].f0 + shots[-1].n
     print(f"{cut.get('title', 'untitled')}: {len(shots)} shots, {total / fps:.2f}s at {fps:g} fps; formats {list(cut.get('formats', {'wide': 0}))}")
-    warn = []
+    warn = [old] if old else []
     for s in shots:
         d = s.d
         sp = float(d.get("speed", 1))
@@ -571,13 +689,22 @@ def cmd_plan(cut, fps, sources, shots, base):
             words = len(t["say"].split())
             need = 1.2 + 0.3 * words
             if float(t.get("dur", 3)) < need:
-                warn.append(f"shot {s.i + 1}: \"{t['say'][:30]}\" is on for {t.get('dur', 3)}s; {words} words read in about {need:.1f}s")
+                said = t["say"].replace("\n", " ")[:30]
+                warn.append(f"shot {s.i + 1}: \"{said}\" is on for {t.get('dur', 3)}s; {words} words read in about {need:.1f}s (fine if it is meant to flash by)")
+    for fmt, (W, H) in cut.get("formats", {"wide": [1920, 1080]}).items():
+        for s in shots:
+            for t in s.get("text", fmt, []) or []:
+                mask, pad, x, y, _ = set_words(t, cut.get("look", {}), W, H)
+                if min(x, y) + pad < 0 or x + mask.shape[1] - pad > W or y + mask.shape[0] - pad > H:
+                    said = t["say"].replace("\n", " ")[:30]
+                    warn.append(f"shot {s.i + 1}: \"{said}\" runs off the {fmt} screen. Break it with \\n or set it smaller, "
+                                "if you didn't mean it to")
     for src in sources.values():
         if src.ledger is None and not cut["sources"][src.name].get("made"):
             warn.append(f"source {src.name} is a bare file, not from the ledger: check.py rights will flag it")
     target = cut.get("length")
     if target and abs(total / fps - float(target)) > 0.5:
-        warn.append(f"length is {total / fps:.2f}s, the brief says {target}s")
+        warn.append(f"the film runs {total / fps:.2f}s and \"length\" asks for {target}s (dissolves overlap, so they shorten it)")
     for w in warn:
         print("  ! " + w)
 
@@ -612,6 +739,7 @@ def render_segment(shots, i, fmt, W, H, fps, look, path, crf, maxrate):
 
 def cmd_render(cut, fps, sources, shots, base, fmt, only, crf, maxrate, outdir):
     W, H = fmt_size(cut, fmt)
+    typefaces(cut)
     look = dict(cut.get("look", {}))
     outdir = outdir or os.path.join(base, "render", fmt)
     os.makedirs(outdir, exist_ok=True)
@@ -639,6 +767,7 @@ def cmd_render(cut, fps, sources, shots, base, fmt, only, crf, maxrate, outdir):
 
 def cmd_frames(cut, fps, sources, shots, base, fmt, times, outdir):
     W, H = fmt_size(cut, fmt)
+    typefaces(cut)
     look = dict(cut.get("look", {}))
     outdir = outdir or os.path.join(base, "frames", fmt)
     os.makedirs(outdir, exist_ok=True)
@@ -666,8 +795,9 @@ def cmd_frames(cut, fps, sources, shots, base, fmt, times, outdir):
             s0 = layers[0][0]
             j = f - (s0.f0 + s0.n - s0.dis)
             img = mix(img, layers[1][1], ease((j + 1) / (s0.dis + 1), "inout"))
-        # run the same encoder look on the still so grain, glow and vignette show
-        vf = look_vf(look, W, H)
+        # run the same encoder look on the still so grain, glow and vignette show; a JPEG stores colour its own way
+        vf = look_vf(look, W, H) + (",scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc,"
+                                    "format=yuvj420p")
         flag = "-filter_complex" if ";" in vf else "-vf"
         p = os.path.join(outdir, f"{fmt}_{t:07.2f}.jpg")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-i", "-",
@@ -689,12 +819,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=("plan", "frames", "render"))
     ap.add_argument("cut")
-    ap.add_argument("--format", default="wide")
-    ap.add_argument("--at", nargs="*", type=float, default=[])
+    ap.add_argument("--format", default="wide", help="one of the cut list's formats")
+    ap.add_argument("--at", nargs="*", type=float, default=[], help="for frames: seconds into the film, several if you like")
     ap.add_argument("--only", default="", help="shot numbers to re-render, e.g. 3,4 (others are reused if present)")
     ap.add_argument("--crf", type=int, default=17)
     ap.add_argument("--maxrate", default="20M")
-    ap.add_argument("--out", default=None)
+    ap.add_argument("--out", default=None, help="folder to write to, instead of frames/FORMAT or render/FORMAT beside the cut list")
     a = ap.parse_args()
     cut, fps, sources, shots, base = load(a.cut)
     if a.cmd == "plan":

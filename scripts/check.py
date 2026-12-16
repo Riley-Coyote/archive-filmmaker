@@ -9,8 +9,9 @@
 silent stretches, and saves a contact sheet of the finished film to look at.
 `rights` exits non-zero if a source is a bare file (unless declared "made" for this film), its ledger entry is unusable (no-derivatives,
 all rights reserved, unclear, an unaccepted claim), or the cut is marked `"commercial": true` and
-uses a non-commercial item. It also says what the licences ask of the finished film: which items
-need credit, and the licence the film must carry if any item is share-alike.
+uses a non-commercial item. Archive items listed in the "uses" of something made for the film are
+checked and credited like any other. It also says what the licences ask of the finished film: which
+items need credit, and the licence the film must carry if any item is share-alike.
 `credits` lists only the footage the cut actually uses, with each library's page and licence,
 the lines for the film's end credits, and a one-line version for a post's caption.
 """
@@ -34,9 +35,20 @@ def used_sources(cut):
     return [n for n in cut.get("sources", {}) if n in names]
 
 
+def archive_items(cut, sources):
+    """Every ledger entry behind the cut, once each: what was fetched, and what is inside anything built by hand."""
+    found = {}
+    for n in used_sources(cut):
+        for e in [sources[n].ledger] if sources[n].ledger else sources[n].uses:
+            found.setdefault(e["key"], e)
+    return list(found.values())
+
+
 def cmd_film(path, sheet, every):
     if every <= 0:
         sys.exit("Sheet intervals must be positive.")
+    if not os.path.isfile(path):
+        sys.exit(f"No film at {path}.")
     j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
                                   capture_output=True, text=True).stdout)
     dur = float(j["format"]["duration"])
@@ -56,9 +68,9 @@ def cmd_film(path, sheet, every):
     else:
         print("  No audio stream. Skipping loudness measurements.")
     for s, en in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", e):
-        print(f"  black {float(s):.2f}–{float(en):.2f}")
-    for s in re.findall(r"silence_start: ([\d.]+)", e):
-        print(f"  silence from {float(s):.2f}")
+        print(f"  black {float(s):.2f}–{float(en):.2f} (fine, if you meant it; small words on black still count as black)")
+    for s, en in re.findall(r"silence_start: (-?[\d.]+)(?:.*?silence_end: ([\d.]+))?", e, re.S):
+        print(f"  silence {max(0, float(s)):.2f}–{float(en or dur):.2f} (fine, if you meant it)")
     if sheet:
         tiles, t = [], 0.0
         while t < dur:
@@ -103,19 +115,21 @@ def film_licence(entries):
 def cmd_rights(cut_path):
     cut, fps, sources, shots, base = C.load(cut_path)
     commercial = bool(cut.get("commercial"))
-    bad, used = 0, []
+    bad, used, items = 0, [], []
     for n in used_sources(cut):
         s = sources[n]
-        e = s.ledger
-        if e is None:
-            made = cut["sources"][n].get("made")
-            if made:        # material made for this film (a narrator, the user's own recording): declared, not fetched
-                print(f"✓ {n}: made for this film — {made}")
-                continue
+        made = cut["sources"][n].get("made")
+        if s.ledger:
+            items.append((n, s.ledger))
+        elif made:          # made for this film: a narrator, the person's own recording, a shot built from others
+            print(f"✓ {n}: made for this film — {made}" + ("" if s.uses else
+                  " (if anything from an archive is inside it, list the ledger keys in \"uses\")"))
+            items += [(f"{n} uses {e['key']}", e) for e in s.uses]
+        else:
             print(f"✗ {n}: {s.path} is not in the ledger: fetch it with fetch.py so its rights are recorded "
                   f"(or, if it was made for this film, say what it is with \"made\" in its source entry)")
             bad += 1
-            continue
+    for n, e in items:
         r = e["rights"]
         st = r["status"]
         claim = st == "pd-claimed" or r.get("claimed")
@@ -126,10 +140,13 @@ def cmd_rights(cut_path):
         mark = ("~" if claim else "✓") if ok else "✗"
         lic = f" {r['licence']}" if r.get("licence") and st in LICENSED else ""
         print(f"{mark} {n}: {e['library']} — {e['title'][:60]} [{st}{lic}] {r['basis'][:90]}{why}")
-        if ok:
-            used.append(e)
-        else:
+        if not ok:
             bad += 1
+        elif e not in used:
+            used.append(e)
+    if any(e["rights"]["status"] == "pd-claimed" or e["rights"].get("claimed") for e in used):
+        print("~ was accepted at fetch on an uploader's word. If nobody opened its page then, do it before the film goes "
+              "anywhere, or say that it still needs doing.")
     unused = [n for n in cut.get("sources", {}) if n not in used_sources(cut)]
     if unused:
         print(f"(declared but unused: {', '.join(unused)})")
@@ -143,7 +160,7 @@ def cmd_rights(cut_path):
     nc = [e for e in used if e["rights"]["status"] == "nc"]
     print("Source records passed the automated checks. Review attribution and embedded third-party material separately.")
     if credit:
-        print(f"• {len(credit)} item(s) need credit in the film: `check.py credits` writes the end-credit lines")
+        print(f"• {len(credit)} item(s) need credit in the film: `check credits` writes the lines")
     if fl:
         print(f"• share-alike material is in the cut: release the finished film under {fl} and say so in the credits")
     if nc:
@@ -171,58 +188,82 @@ def _date(d):
     return d[:4] if re.fullmatch(r"\d{4}-01-01", d) else d   # a year-only date stored as 1 January
 
 
+def _home(e):
+    """Where an item lives. Openverse finds things on other people's sites, and the thanks belong to those."""
+    found = re.match(r"Openverse \(([^)]+)\)", e["rights"].get("basis") or "") if e["source"] == "openverse" else None
+    if not found:
+        return e["library"]
+    return {"wikimedia": "Wikimedia Commons", "ccmixter": "ccMixter", "wikimedia_audio": "Wikimedia Commons"}.get(
+        found.group(1), found.group(1).replace("_", " ").title())
+
+
+def _people(e):
+    """Who made it. A library's catalogue entry is tidied up; a name somebody chose for themselves online is not."""
+    people = [p.strip() for p in (e.get("credit") or "").split(";") if p.strip()]
+    if e["source"] in ("openverse", "freesound"):
+        return [p for p in people if p.lower() != _home(e).lower()]
+    return [_person(p) for p in people]
+
+
 def _lic_text(e):
     r = e["rights"]
     st = r["status"]
+    if st == "cc0" or (r.get("licence") or "").startswith("CC0"):
+        return "CC0"
     if st in ("pd", "pd-claimed"):
         return "public domain"
-    if st == "cc0":
-        return "CC0"
     name = r.get("licence") or st.upper()
     return f"{name} ({r['licence_url']})" if r.get("licence_url") else name
 
 
 def cmd_credits(cut_path, out):
     cut, fps, sources, shots, base = C.load(cut_path)
-    entries = [sources[n].ledger for n in used_sources(cut) if sources[n].ledger]
-    made = []
+    entries = archive_items(cut, sources)
+    made, named, built = [], [], []
     for n in used_sources(cut):
         raw = cut["sources"][n]
-        if not sources[n].ledger and raw.get("made"):
-            line = raw.get("credit") or raw["made"]
-            if line not in made:
-                made.append(line)
+        if sources[n].ledger or not raw.get("made"):
+            continue
+        if sources[n].uses:     # its archive items carry the credits; it needs a line of its own only if it names one
+            built.append(f"{raw['made']} ({', '.join(e['title'] for e in sources[n].uses)})")
+        else:
+            named.append(raw["made"])
+        line = raw.get("credit", "" if sources[n].uses else raw["made"])    # "credit": "" keeps it off the card
+        if line and line not in made:
+            made.append(line)
     licensed = [e for e in entries if e["rights"]["status"] in LICENSED]
     lines = [f"# {cut.get('title', 'Untitled')}: sources", "",
              "Source records for this edit. See each item for its credit and terms.", ""]
     libs, kinds, card = [], set(), []
     for e in entries:
-        libs.append(e["library"])
+        home = _home(e)
+        libs.append(home)
         kinds.add("sound" if e.get("kind") == "audio" else "picture")
-        people = [p for p in (e.get("credit") or "").split(";") if p.strip()]
-        who_l = [_person(p) for p in people]
-        who = f" — {'; '.join(who_l)}" if people else ""
+        who_l = _people(e)
+        who = f" — {'; '.join(who_l)}" if who_l else ""
         date = f" ({_date(e['date'])})" if e.get("date") else ""
         title = e["title"]
         if e["source"] == "commons":
             title = os.path.splitext(title)[0].replace("_", " ")
-        lines.append(f"- **{title}**{date}{who}. {e['library']}: {e['page']} ({_lic_text(e)})")
+        via = "" if home == e["library"] else f", found through {e['library']}"
+        lines.append(f"- **{title}**{date}{who}. {home}{via}: {e['page']} ({_lic_text(e)})")
         if e["rights"]["status"] in LICENSED:
             # title, author, source and licence: what Creative Commons asks a credit to give
             attribution = e["rights"].get("attribution")
             if attribution:
                 lines.append(f"  Requested attribution — {attribution}")
-            author = "; ".join(who_l) if who_l else e["library"]
-            card.append(attribution or f"“{title}” — {author} — {e['library']} — {e['rights'].get('licence') or e['rights']['status'].upper()}")
+            author = "; ".join(who_l) if who_l else home
+            card.append(attribution or f"“{title}” — {author} — {home} — {e['rights'].get('licence') or e['rights']['status'].upper()}")
     seen = []
     for l in libs:
         if l not in seen:
             seen.append(l)
-    pd_libs = [l for l in seen if any(e["library"] == l and e["rights"]["status"] not in LICENSED for e in entries)]
+    pd_libs = [l for l in seen if any(_home(e) == l and e["rights"]["status"] not in LICENSED for e in entries)]
     fl, conflict = film_licence(entries)
     what = "Footage and sound" if kinds == {"picture", "sound"} else ("Sound" if kinds == {"sound"} else "Footage")
     lines += ["", "## End credits", "",
-              "Include required credits on screen. Courtesy lines for public-domain libraries may stay in this document.", "", "```"]
+              "Show the lines that licences ask for in the film, long enough to read. Courtesy lines for public-domain "
+              "libraries may stay in this document.", "", "```"]
     if pd_libs:
         lines.append(f"{what} from {', '.join(pd_libs)}")
     lines += card
@@ -234,18 +275,22 @@ def cmd_credits(cut_path, out):
         lines += [f"**Problem:** {conflict}", ""]
     if fl:
         lines += [f"Share-alike material is in this cut, so the finished film itself must be released under {fl}: "
-                  f"say so on the end card and in the post, and don't add terms that stop others reusing it.", ""]
+                  f"say so in the film and in the post, and don't add terms that stop others reusing it.", ""]
     if any(e["rights"]["status"] == "nc" for e in entries):
         lines += ["Non-commercial material is in this cut: don't use it in ads, sponsored posts or paid work.", ""]
-    if made:
-        lines += ["Made for this film, not from an archive: " + "; ".join(made) + ". Say so on the closing card.", ""]
+    if named:
+        lines += ["Made for this film, not from an archive: " + "; ".join(named) + ". Say so in the film wherever "
+                  "someone could take it for the real thing, and always for a synthetic voice.", ""]
+    if built:
+        lines += ["Built for this film out of the archive items above: " + "; ".join(built) + ".", ""]
     if seen:
         lines += ["Archive details and checksums are in the project ledger.", "",
                   "Suggested caption when including the full credits", "",
                   f"{what} from " + ", ".join(seen) + ". See the accompanying credits for sources and terms."]
     text = "\n".join(lines) + "\n"
     if out:
-        open(out, "w").write(text)
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
         print(f"→ {out}")
     print(text)
 

@@ -33,7 +33,7 @@ If an API changes, fix the matching function in `scripts/afm_sources.py`.
 | Library of Congress (`loc`) | Early films (paper prints, Edison), photographs, sound recordings | item `rights` / `rights_advisory` text | none (slow) |
 | Europeana (`europeana`) | European newsreels (Open Beelden, Polygoon), photographs, prints | `rights` URI (PD mark / CC0 only) | demo key; `EUROPEANA_API_KEY` |
 | Wikimedia Commons (`commons`) | Everything, incl. scans of old plates; some video (WebM/Ogg) | licence template (`License`, `LicenseShortName`) | `AFM_USER_AGENT` with contact |
-| Smithsonian (`si`) | Natural history specimens, science, design, aviation | `usage.access == "CC0"` | `SI_API_KEY` (api.data.gov) |
+| Smithsonian (`si`) | Natural history specimens, science, design, aviation | `usage.access == "CC0"` | shared demo quota or `SI_API_KEY` (api.data.gov) |
 | The Met (`met`) | Art and objects, very high resolution | `isPublicDomain` | none |
 | Rijksmuseum (`rijks`) | Dutch art, prints, drawings, objects | rights label on the digital object ("Public Domain") | none |
 | National Gallery of Art (`nga`) | Paintings, prints, drawings, photographs | `openaccess = 1` (CC0) | none (downloads two CSVs once, ~175 MB) |
@@ -44,7 +44,7 @@ If an API changes, fix the matching function in `scripts/afm_sources.py`.
 | Wellcome Collection (`wellcome`) | Medicine, anatomy, micrographs, botany, alchemy | the image location's `license.id` (PDM, CC0, BY, BY-SA, BY-NC) | none |
 | DVIDS (`dvids`) | Modern HD military footage, stills and audio | US gov work; description scanned for third parties | `DVIDS_API_KEY` (required) |
 | Openverse (`openverse`) | Images and sound from many CC sources at once | provider's licence; claims from non-institutions | `OPENVERSE_CLIENT_ID`/`_SECRET` (practically required) |
-| Freesound (`freesound`) | Field recordings, ambience, effects | the sound's licence URL | `FREESOUND_API_KEY` (required) |
+| Freesound (`freesound`) | Field recordings, ambience, effects | the sound's licence URL | Openverse index or `FREESOUND_API_KEY` for direct access |
 
 Licences the scripts read: CC0, the Public Domain Mark, and Creative Commons BY, BY-SA and NC
 (any version, including IGO). ND and all-rights-reserved items are refused. See rights.md for
@@ -97,7 +97,7 @@ what each asks of the film.
   "cello"): a solo instrument's held notes freeze cleanly; orchestras smear.
 - Jukebox audio comes from a streaming service that sends no length, and a transfer can stop
   early without an error. `fetch.py` checks that the file plays to its full duration.
-- Searches take 15–30 s, and an item can answer 520 (Cloudflare) once; try again a minute later.
+- The [Library’s request limits](https://www.loc.gov/apis/json-and-yaml/working-within-limits/) apply even without a key. The adapter asks for the results section only and spaces requests within each command. Avoid concurrent commands to this service. On refusal or throttling, use a different archive. If the item page is unavailable, its rights remain unverified.
 
 ## Europeana
 
@@ -125,8 +125,8 @@ what each asks of the film.
 
 ## Smithsonian Open Access
 
-- Search: `https://api.si.edu/openaccess/api/v1.0/search?q=<words> AND online_media_type:Images&api_key=KEY`.
-- Each media item has `usage.access`; only `CC0` is used. The scripts ask the image service for up
+- Search: `https://api.si.edu/openaccess/api/v1.0/search?q=<words> AND online_media_type:Images AND media_usage:CC0&api_key=KEY`.
+- An open catalog entry may have no usable media. Each media item has `usage.access`; only `CC0` is used. The scripts ask the image service for up
   to 4000 px (`&max=4000`), since the default is a small web image. Many natural-history
   specimen photos are only 1024×768 at source; fine for a stillish shot at zoom 1, not for a push.
   They often carry a file label or scale bar in a corner (remove with `delogo`, see SKILL.md).
@@ -228,12 +228,13 @@ what each asks of the film.
 
 ## Freesound
 
-- Needs a free key (https://freesound.org/apiv2/apply). Search
+- Without a key, a request for `--sources freesound --kind audio` searches the subset indexed by Openverse. Results retain the Openverse ID, original Freesound link, licence and credit.
+- Direct access uses a free key (https://freesound.org/apiv2/apply). Search
   `https://freesound.org/apiv2/search/text/?query=..&token=..&filter=license:("Creative Commons 0" OR "Attribution" OR "Attribution NonCommercial")`.
 - The scripts download the high-quality preview (MP3, about 128 kbit/s): enough for beds,
   ambience and effects under a mix. For a hero sound, sign in on the page and download the
   original WAV/FLAC by hand, then use it as a `file` source and note its licence.
 - Search like a sound recordist: "room tone", "field recording", "hydrophone", "contact mic",
   "wind in pines", "distant thunder", "tape hiss", "projector".
-- Untested without a key.
+- Check each original recording page before use.
 

@@ -2,27 +2,20 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 
 import check
+import cleanup
 import cut as C
 import deliver
 import sound
 
 HERE = Path(__file__).resolve().parent
-
-
-def digest(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(2**20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def run(tool, *args):
@@ -54,18 +47,22 @@ def preflight(cut, fps, sources, shots, silent):
             if src is None or src.kind == "image" or not C.probe(src.path).get("audio"):
                 sys.exit(f"No audio stream for {cue['src']}.")
             at = sound.when(cue, "at", shots, fps)
-            if tag == "clips":
-                span = need = float(cue["dur"])
-            else:
-                span = sound.when(cue, "until", shots, fps) - at if "until" in cue else float(cue["len"])
-                need = float(cue.get("dur", 1.5)) if cue.get("type","freeze") == "freeze" else span
+            span = need = sound.lasts(cue, "dur" if tag == "clips" else "len", at, shots, fps)
+            if tag == "beds" and cue.get("type", "freeze") == "freeze":
+                need = float(cue.get("dur", 1.5))
             start = float(cue["in"])
             if min(span, need) <= 0 or at >= duration or at + span <= 0 or start < 0 or start+need > src.duration+.05:
                 sys.exit(f"Check source range and placement of {cue['src']} at {at:g}s.")
     return frames
 
 
-def render(cut, fps, sources, shots, fmt, cache, hashes, preview):
+def typefaces(cut):
+    """Part of each shot's signature, so replacing a font file redraws the words set in it."""
+    return sorted([path, index, named or "", os.stat(path).st_size, os.stat(path).st_mtime_ns]
+                  for _, _, path, index, named in C.typefaces(cut))
+
+
+def render(cut, fps, sources, shots, fmt, cache, staging, hashes, preview):
     # A dissolve belongs to the earlier segment. The following segment skips its own head.
     width, height = C.fmt_size(cut, fmt)
     look = dict(cut.get("look", {}))
@@ -76,7 +73,6 @@ def render(cut, fps, sources, shots, fmt, cache, hashes, preview):
         look["preset"] = "ultrafast"
     if min(width,height) < 2 or width % 2 or height % 2:
         sys.exit("Use positive even output dimensions for H.264.")
-    cache.mkdir(exist_ok=True, parents=True)
     signatures = []
     for sh in shots:
         d = sh.d
@@ -88,18 +84,26 @@ def render(cut, fps, sources, shots, fmt, cache, hashes, preview):
             sh.d = d
         name = d.get("src")
         signatures.append([d, sh.f0, sh.n, hashes.get(name), cut.get("sources",{}).get(name)])
-    engine = [digest(HERE / x) for x in ("cut.py","make.py","look.py")]
-    common = [engine, width, height, fmt, fps, crf, look]
+    engine = [cleanup.digest(HERE / x) for x in ("cut.py","make.py","look.py","fonts.py")]
+    common = [engine, width, height, fmt, fps, crf, look, typefaces(cut)]
     files = []
     for i, sh in enumerate(shots):
         details = [common, signatures[i], shots[i-1].dis if i else 0, signatures[i+1] if sh.dis else None]
         key = hashlib.sha256(json.dumps(details,sort_keys=True).encode()).hexdigest()
         file = cache / (key+".mp4")
-        if not file.exists():
-            print(f"Rendering {i+1}/{len(shots)} {sh.d.get('name','')}", flush=True)
-            C.render_segment(shots, i, fmt, width, height, fps, look, str(file), crf, "20M")
-        else:
+        if file.exists() and cleanup.verified(file):
             print(f"Reusing shot {i+1}")
+        else:
+            print(f"Rendering {i+1}/{len(shots)} {sh.d.get('name','')}", flush=True)
+            shot = staging / file.name
+            C.render_segment(shots, i, fmt, width, height, fps, look, str(shot), crf, "20M")
+            if os.path.lexists(file) or os.path.lexists(file.with_suffix(".sha256")):
+                # Never overwrite an unverified file. Use this build's private copy.
+                print(f"Leaving an unverified cache entry untouched: {file}", file=sys.stderr)
+                file = shot
+            else:
+                shot.rename(file)
+                cleanup.record(file)
         files.append(file)
     return files
 
@@ -110,6 +114,8 @@ def main():
     ap.add_argument("--format")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--silent", action="store_true")
+    ap.add_argument("--keep-cache", action="store_true",
+                    help="retain rendered shots after this master for further edits")
     ap.add_argument("--platform", choices=list(deliver.PLATFORMS), default="none")
     a = ap.parse_args()
     path = Path(a.cut).resolve()
@@ -122,11 +128,24 @@ def main():
     hashes = {}
     for n in check.used_sources(cut):
         source = sources[n]
-        hashes[n] = digest(source.path)
+        hashes[n] = cleanup.digest(source.path)
         if source.ledger and source.ledger.get("sha256") != hashes[n]:
             sys.exit(f"{n} differs from the archive receipt. Restore the original or fetch again.")
     project = Path(base)
-    cache = project / ".afm" / "shots"
+    cache = cleanup.cache_dir(project)
+    if any(Path(source.path).resolve().is_relative_to(cache) for source in sources.values()):
+        sys.exit("Move source media out of .afm/shots before rendering.")
+    cache.mkdir(parents=True, exist_ok=True)
+    with cleanup.locked(cache):
+        build(a, path, cut, fps, sources, shots, fmt, frames, hashes, project, cache)
+        if not a.preview and not a.keep_cache:
+            try:
+                cleanup.clean(cache, apply=True)
+            except OSError as exc:
+                print(f"Export saved. Shot cleanup skipped: {exc}", file=sys.stderr)
+
+
+def build(a, path, cut, fps, sources, shots, fmt, frames, hashes, project, cache):
     root = project / "exports"
     root.mkdir(exist_ok=True)
     label = re.sub(r"[^\w.-]+", "-", path.stem+"-"+fmt) + ("-preview" if a.preview else "-master")
@@ -134,22 +153,23 @@ def main():
     while (root / f"{label}-{version:02d}").exists():
         version += 1
     final = root / f"{label}-{version:02d}"
-    cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache.parent) as scratch:
         temp = Path(scratch)
         out = temp / "ready"
         out.mkdir()
-        shutil.copyfile(path, out / "timeline.json")
+        # The look is written out in full, so this record still makes the same film if a default ever changes.
+        record = dict(cut, look={**C.PLAIN, **cut.get("look", {})}, made_with=C.VERSION)
+        (out / "timeline.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         from contextlib import redirect_stdout
         import io
         with redirect_stdout(io.StringIO()):
             check.cmd_credits(str(path), str(out / "CREDITS.md"))
         if not a.silent:
             run("sound", path, "--out", temp/"mix.wav")
-        files = render(cut, fps, sources, shots, fmt, cache, hashes, a.preview)
         with tempfile.TemporaryDirectory(dir=cache) as listing:
+            files = render(cut, fps, sources, shots, fmt, cache, Path(listing), hashes, a.preview)
             join = Path(listing) / "join.txt"
-            join.write_text("".join(f"file '../{f.name}'\n" for f in files),encoding="utf-8")
+            join.write_text("".join(f"file '../{f.relative_to(cache).as_posix()}'\n" for f in files),encoding="utf-8")
             pic = temp/"picture.mp4"
             subprocess.run(["ffmpeg", "-v","error","-f","concat","-safe","0","-i",str(join),
                             "-c","copy",str(pic)], check=True)
@@ -163,7 +183,8 @@ def main():
         with redirect_stdout(report):
             check.cmd_film(str(film),str(out/"review.jpg"),max(0.1,frames/fps/18))
         print(report.getvalue().replace(str(out),str(final)), end="")
-        (out/"sources.json").write_text(json.dumps({n:{"sha256":h, "source":sources[n].ledger or cut["sources"][n]}
+        (out/"sources.json").write_text(json.dumps({n:{"sha256":h, "source":sources[n].ledger or
+                                                       dict(cut["sources"][n], uses=sources[n].uses)}
                                                    for n,h in hashes.items()},indent=2),encoding="utf-8")
         if final.exists():
             sys.exit("A second export finished first. Run again to reuse its cached shots.")
