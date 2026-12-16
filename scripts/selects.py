@@ -105,7 +105,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("keys", nargs="*")
     ap.add_argument("--ledger", default="footage/ledger.json")
-    ap.add_argument("--out", default="selects")
+    ap.add_argument("--out", default="selects", help="folder for the sheets")
     ap.add_argument("--from", dest="start", type=float, default=0)
     ap.add_argument("--span", type=float, help="seconds to look at closely; without it, the whole reel")
     ap.add_argument("--per-source", type=int, default=8)
@@ -114,6 +114,8 @@ def main():
     a = ap.parse_args()
     if a.start < 0 or (a.span is not None and a.span <= 0) or not 1 <= a.per_source <= 32:
         ap.error("Use a nonnegative start, positive span and 1–32 samples per source.")
+    if Path(a.out).suffix.lower() in (".jpg", ".jpeg", ".png", ".json"):
+        ap.error(f"--out is a folder for the sheets, not a file: try --out {Path(a.out).with_suffix('')}")
     ledger = Path(a.ledger).resolve()
     everything = {e["key"]: e for e in json.loads(ledger.read_text(encoding="utf-8"))}
     records = {k: e for k, e in everything.items() if e["kind"] != "audio"}

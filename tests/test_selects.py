@@ -59,6 +59,12 @@ class Selects(unittest.TestCase):
         _, times = self.look("reel", "--from", "60", "--span", "20")
         self.assertTrue(times and all(60 <= t <= 80 for t in times), times)
 
+    def test_out_is_a_folder(self):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/afm.py"), "selects", "--out", "selects/reel.jpg"],
+                           cwd=self.project, text=True, capture_output=True, timeout=90)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--out is a folder", r.stderr)
+
     def test_matching_puts_the_likest_first(self):
         _, times = self.look("--match", "plate@0")
         self.assertEqual(len(times), 8)
