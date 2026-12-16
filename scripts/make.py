@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,6 +58,12 @@ def preflight(cut, fps, sources, shots, silent):
     return frames
 
 
+def typefaces(cut):
+    """Part of each shot's signature, so replacing a font file redraws the words set in it."""
+    return sorted([path, index, named or "", os.stat(path).st_size, os.stat(path).st_mtime_ns]
+                  for _, _, path, index, named in C.typefaces(cut))
+
+
 def render(cut, fps, sources, shots, fmt, cache, staging, hashes, preview):
     # A dissolve belongs to the earlier segment. The following segment skips its own head.
     width, height = C.fmt_size(cut, fmt)
@@ -81,8 +86,8 @@ def render(cut, fps, sources, shots, fmt, cache, staging, hashes, preview):
             sh.d = d
         name = d.get("src")
         signatures.append([d, sh.f0, sh.n, hashes.get(name), cut.get("sources",{}).get(name)])
-    engine = [cleanup.digest(HERE / x) for x in ("cut.py","make.py","look.py")]
-    common = [engine, width, height, fmt, fps, crf, look]
+    engine = [cleanup.digest(HERE / x) for x in ("cut.py","make.py","look.py","fonts.py")]
+    common = [engine, width, height, fmt, fps, crf, look, typefaces(cut)]
     files = []
     for i, sh in enumerate(shots):
         details = [common, signatures[i], shots[i-1].dis if i else 0, signatures[i+1] if sh.dis else None]
@@ -154,7 +159,9 @@ def build(a, path, cut, fps, sources, shots, fmt, frames, hashes, project, cache
         temp = Path(scratch)
         out = temp / "ready"
         out.mkdir()
-        shutil.copyfile(path, out / "timeline.json")
+        # The look is written out in full, so this record still makes the same film if a default ever changes.
+        record = dict(cut, look={**C.PLAIN, **cut.get("look", {})}, made_with=C.VERSION)
+        (out / "timeline.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         from contextlib import redirect_stdout
         import io
         with redirect_stdout(io.StringIO()):
@@ -178,7 +185,8 @@ def build(a, path, cut, fps, sources, shots, fmt, frames, hashes, project, cache
         with redirect_stdout(report):
             check.cmd_film(str(film),str(out/"review.jpg"),max(0.1,frames/fps/18))
         print(report.getvalue().replace(str(out),str(final)), end="")
-        (out/"sources.json").write_text(json.dumps({n:{"sha256":h, "source":sources[n].ledger or cut["sources"][n]}
+        (out/"sources.json").write_text(json.dumps({n:{"sha256":h, "source":sources[n].ledger or
+                                                       dict(cut["sources"][n], uses=sources[n].uses)}
                                                    for n,h in hashes.items()},indent=2),encoding="utf-8")
         if final.exists():
             sys.exit("A second export finished first. Run again to reuse its cached shots.")

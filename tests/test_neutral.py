@@ -1,0 +1,206 @@
+"""The tools add nothing the filmmaker didn't ask for, and don't stand in the way of what they did.
+
+Offline. Run after setup with python3 -m unittest discover -s tests."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import afm
+import search
+
+try:
+    import numpy as np
+    import cut
+    import fonts
+except ImportError:
+    raise unittest.SkipTest("Run afm.py setup first.")
+
+W, H = 320, 180
+RED = (191, 80, 63)
+
+
+class Film(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        afm.private_media()
+
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="Someone's film ")
+        self.addCleanup(workspace.cleanup)
+        self.project = Path(workspace.name)
+        self.ffmpeg("-f", "lavfi", "-i", "color=c=0x{:02X}{:02X}{:02X}:s={}x{}:r=24:d=2".format(*RED, W, H),
+                    "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-crf", "4",
+                    "-colorspace", "bt709", "red.mp4")
+        self.ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={W}x{H}:d=1", "-frames:v", "1", "photo.png")
+        self.cut = {"title": "Plain", "fps": 24, "formats": {"wide": [W, H]},
+                    "sources": {"red": {"file": "red.mp4", "made": "a flat colour"},
+                                "photo": {"file": "photo.png", "made": "a test card"}},
+                    "shots": [{"src": "red", "dur": 1}, {"src": "photo", "dur": 2}]}
+
+    def ffmpeg(self, *args):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *args], cwd=self.project, check=True)
+
+    def tool(self, *args, success=True):
+        (self.project / "cut.json").write_text(json.dumps(self.cut), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/afm.py"), *args], cwd=self.project, text=True,
+                           encoding="utf-8", errors="replace", capture_output=True, timeout=90)
+        self.assertEqual(r.returncode == 0, success, r.stdout + r.stderr)
+        return r.stdout + r.stderr
+
+    def frame(self, path, at):
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", path, "-frames:v", "1", "-f", "rawvideo",
+                              "-pix_fmt", "rgb24", "-"], cwd=self.project, capture_output=True, check=True).stdout
+        return np.frombuffer(raw, np.uint8).reshape(H, W, 3).astype(float)
+
+    def render(self):
+        self.tool("cut", "render", "cut.json")
+        return "picture_wide.mp4"
+
+    def test_nothing_is_added(self):
+        film = self.render()
+        red = self.frame(film, 0.5)
+        np.testing.assert_allclose(red.mean((0, 1)), RED, atol=4)
+        self.assertLess(red.std((0, 1)).max(), 0.5, "grain or dark corners that nobody asked for")
+        self.assertLess(np.abs(self.frame(film, 1.1) - self.frame(film, 2.9)).mean(), 0.5,
+                        "a still that moves by itself")
+        stored = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=color_space", "-of", "csv=p=0", film],
+                                cwd=self.project, capture_output=True, text=True).stdout
+        self.assertIn("bt709", stored)
+
+    def test_the_older_look_on_request(self):
+        self.cut["look"] = dict(cut.BEFORE_BETA_6)
+        film = self.render()
+        red = self.frame(film, 0.5).mean(2)
+        self.assertGreater(red[80:100, 150:170].std(), 1)
+        self.assertGreater(red[80:100, 150:170].mean() - red[:12, :12].mean(), 8)
+        self.assertGreater(np.abs(self.frame(film, 1.1) - self.frame(film, 2.9)).mean(), 2)
+
+    def test_a_record_that_outlives_the_defaults(self):
+        self.cut["shots"][0]["text"] = [{"say": "hello", "font": "words.otf"}]
+        (self.project / "words.otf").write_bytes((ROOT / "assets/fonts/Inter-Light.otf").read_bytes())
+        self.tool("make", "--silent", "--preview")
+        saved = json.loads((self.project / "exports/cut-wide-preview-01/timeline.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["look"], cut.PLAIN)
+        self.assertEqual(saved["made_with"], cut.VERSION)
+        self.assertEqual(saved["shots"], self.cut["shots"])
+
+    def test_films_begun_before_beta_6_are_told(self):
+        self.assertNotIn("To match them", self.tool("cut", "plan", "cut.json"))
+        older = self.project / "exports/cut-wide-master-01"
+        older.mkdir(parents=True)
+        (older / "timeline.json").write_text(json.dumps(self.cut), encoding="utf-8")
+        said = self.tool("cut", "plan", "cut.json")
+        self.assertIn('"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05', said)
+        self.cut["look"] = dict(cut.BEFORE_BETA_6)
+        self.assertNotIn("To match them", self.tool("cut", "plan", "cut.json"))
+
+    def test_a_new_font_file_redraws_its_words(self):
+        self.cut["shots"] = [{"src": "red", "dur": 1, "text": [{"say": "hello", "font": "words.otf"}]}]
+        words = self.project / "words.otf"
+        words.write_bytes((ROOT / "assets/fonts/Inter-Light.otf").read_bytes())
+        self.tool("make", "--silent", "--preview")
+        self.assertIn("Reusing shot 1", self.tool("make", "--silent", "--preview"))
+        words.write_bytes((ROOT / "assets/fonts/Inter-SemiBold.otf").read_bytes())
+        self.assertIn("Rendering 1/1", self.tool("make", "--silent", "--preview"))
+
+    def ledger(self, *records):
+        folder = self.project / "footage"
+        folder.mkdir(exist_ok=True)
+        (folder / "ledger.json").write_text(json.dumps([
+            {"key": key, "file": "red.mp4", "library": "Fixture", "title": title, "credit": "A. Maker", "source": "fixture",
+             "page": "https://example.org/" + key, "kind": "video",
+             "rights": {"status": status, "licence": licence, "basis": "test only"}}
+            for key, title, status, licence in records]), encoding="utf-8")
+
+    def test_a_shot_built_by_hand_keeps_its_credits(self):
+        self.ledger(("one", "Pier at Noon", "by", "CC BY 4.0"), ("two", "Harbour Bells", "nc", "CC BY-NC 4.0"))
+        self.cut["sources"]["red"] = {"file": "red.mp4", "made": "two films side by side", "uses": ["one", "two"]}
+        said = self.tool("check", "rights", "cut.json")
+        self.assertIn("red uses one", said)
+        self.assertIn("2 item(s) need credit", said)
+        credits = self.tool("check", "credits", "cut.json")
+        self.assertIn("“Pier at Noon”", credits)
+        self.assertIn("“Harbour Bells”", credits)
+        self.assertIn("two films side by side (Pier at Noon, Harbour Bells)", credits)
+        self.cut["commercial"] = True
+        self.assertIn("non-commercial", self.tool("check", "rights", "cut.json", success=False))
+        self.cut["sources"]["red"]["uses"] = ["one", "three"]
+        self.assertIn('"uses" names three', self.tool("check", "rights", "cut.json", success=False))
+
+    def test_one_credit_for_one_item(self):
+        self.ledger(("one", "Pier at Noon", "by", "CC BY 4.0"))
+        self.cut["sources"] = {"red": {"key": "one"}, "photo": {"file": "photo.png", "made": "a tinted frame", "uses": ["one"]}}
+        self.assertEqual(self.tool("check", "credits", "cut.json").count("“Pier at Noon”"), 1)
+
+
+class Type(unittest.TestCase):
+    """Words can be set in any typeface, and a missing one is never quietly swapped for another."""
+    faces = [("Old Style", "Roman", "a", 0, None), ("Old Style", "Demi Bold", "b", 0, None), ("Old Style", "Italic", "c", 0, None)]
+
+    def setUp(self):
+        fonts.resolve.cache_clear()
+        self.addCleanup(fonts.resolve.cache_clear)
+
+    def test_by_name(self):
+        with mock.patch.object(fonts, "installed", return_value=self.faces):
+            self.assertEqual(fonts.resolve("old style", None, ".")[1], "Roman")
+            self.assertEqual(fonts.resolve("Old Style", "SemiBold", ".")[1], "Demi Bold")
+            self.assertEqual(fonts.resolve("Old Style Italic", None, ".")[1], "Italic")
+            with self.assertRaisesRegex(SystemExit, "Close: Old Style"):
+                fonts.resolve("Old Stile", None, ".")
+            with self.assertRaisesRegex(SystemExit, "It has: Roman, Demi Bold, Italic"):
+                fonts.resolve("Old Style", "Black", ".")
+
+    def test_inter_when_nothing_is_said(self):
+        with mock.patch.object(fonts, "installed", side_effect=AssertionError("no need to search")):
+            self.assertEqual(fonts.resolve(None, None, ".")[:2], ("Inter", "Regular"))
+
+    def test_by_file(self):
+        self.assertEqual(fonts.resolve("Inter-Light.otf", None, fonts.BUNDLED)[1], "Light")
+        with self.assertRaisesRegex(SystemExit, "No font file"):
+            fonts.resolve("missing.ttf", None, fonts.BUNDLED)
+
+    def test_where_the_words_sit(self):
+        def edges(**item):
+            words = dict({"say": "Hello\nthere everyone", "fade": 0, "pos": [0.5, 0.5], "size": 0.06}, **item)
+            drawn = cut.draw_text(np.zeros((360, 640, 3), np.uint8), 0.1, [words], {})
+            columns = np.flatnonzero(drawn.max((0, 2)) > 60)
+            return columns[0], columns[-1]
+        left, right = edges()
+        self.assertAlmostEqual((left + right) / 2, 320, delta=3)
+        self.assertAlmostEqual(edges(align="left")[0], 320, delta=4)
+        self.assertAlmostEqual(edges(align="right")[1], 320, delta=4)
+        self.assertAlmostEqual(edges(align="left", pos="lower")[0], 0.07 * 640, delta=4)
+
+    def test_tight_lines_are_not_clipped(self):
+        face = fonts.resolve(None, None, ".")
+        mask, _ = cut.text_mask("gypsy\ngypsy", 80, face, 0.0, 0.5, "center")
+        self.assertEqual(mask[[0, -1]].max(), 0)
+        self.assertEqual(mask[:, [0, -1]].max(), 0)
+
+
+class Launcher(unittest.TestCase):
+    def test_search_uses_the_private_python(self):
+        with mock.patch.object(afm, "run") as run, mock.patch.object(afm, "runtime", return_value="private python"), \
+                mock.patch.object(sys, "argv", ["afm.py", "scout", "a pier"]), mock.patch.dict("os.environ"):
+            afm.main()
+        self.assertEqual(run.call_args[0][0][0], "private python")
+
+    def test_an_old_python_is_named_as_the_reason(self):
+        with mock.patch("builtins.print") as said:
+            search.report_error("svs", "SourceError: URLError: [SSL: TLSV1_ALERT_PROTOCOL_VERSION]")
+        self.assertIn("newer Python", said.call_args[0][0])
+
+    def test_one_version_everywhere(self):
+        self.assertEqual(afm.VERSION, cut.VERSION)
+        self.assertIn(f'version: "{afm.VERSION}"', (ROOT / "SKILL.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
