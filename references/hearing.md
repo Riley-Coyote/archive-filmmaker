@@ -2,7 +2,7 @@
 
 You can't hear the film. You can see frames, read transcripts and measure levels, but whether a
 piece of music feels "like 2001" or like a cheerful jingle is exactly what numbers miss. That is the
-person's call. `scripts/hear.py` narrows the gap: it turns sound into words, numbers and pictures so
+person's call. `hear` narrows the gap: it turns sound into words, numbers and pictures so
 you can check your own choices before you ask them to listen. Treat it as a second opinion. When a
 person has heard the film, their ears win.
 
@@ -20,13 +20,13 @@ No PyTorch is needed: the features are computed in numpy, matching CLAP's own ex
 ## The five tools
 
 ```
-python3 scripts/hear.py ask music.mp3 --from 96 --to 120 \
+python3 "$AFM" hear ask music.mp3 --from 96 --to 120 \
     "eerie, unsettling music like the score of 2001: A Space Odyssey" \
     "upbeat, happy music" "calm, relaxing background music"
-python3 scripts/hear.py describe music.mp3 --from 96 --to 120
-python3 scripts/hear.py timeline "Title.mp4" --win 10 --hop 10
-python3 scripts/hear.py map old_mix.mp4 new_mix.mp4 --out compare.png
-python3 scripts/hear.py words "Title.mp4" --expect narration.txt
+python3 "$AFM" hear describe music.mp3 --from 96 --to 120
+python3 "$AFM" hear timeline "Title.mp4" --win 10 --hop 10
+python3 "$AFM" hear map old_mix.mp4 new_mix.mp4 --out compare.png
+python3 "$AFM" hear words "Title.mp4" --expect narration.txt
 ```
 
 - **ask** is the strongest. Put the brief's own words against three or four plain-language

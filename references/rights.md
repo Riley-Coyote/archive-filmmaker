@@ -20,19 +20,19 @@ unusual, ask the person to check with someone qualified.
 - **PD / CC0**: the holding institution says the item is public domain, has no known
   restrictions, or waived its rights.
 - **BY**: the licence lets anyone cut, grade and reuse it, commercially too, as long as the work
-  is credited. `check.py credits` writes the credit lines to show. The credit is the
+  is credited. `check credits` writes the credit lines to show. The credit is the
   whole price, so pay it properly: every licensed item gets its own line.
 - **SA (share-alike)**: as BY, and the film made with it must be released under the same licence
   (BY-SA, usually version 4.0). That means others may reuse the film itself under those terms.
   For an open launch film that is usually fine; for a film you mean to sell or license
-  exclusively, it isn't. `check.py rights` names the licence the film must carry. GFDL (seen on
+  exclusively, it isn't. `check rights` names the licence the film must carry. GFDL (seen on
   older Commons uploads) is treated as share-alike.
 - **NC (non-commercial)**: fine for an art film posted for its own sake. Not for ads, sponsored
   posts, client work or anything promoting a product. Mark such a cut `"commercial": true` in
-  cut.json and `check.py rights` fails on any NC item. Promotion of your own project or company
+  cut.json and `check rights` fails on any NC item. Promotion of your own project or company
   generally counts as commercial: when in doubt, leave NC material out of it.
 - **SA and NC can't share a cut.** BY-SA makes the film allow commercial reuse; NC forbids it.
-  `check.py rights` fails if both are in one cut (BY-NC-SA material is the exception: it can sit
+  `check rights` fails if both are in one cut (BY-NC-SA material is the exception: it can sit
   with NC material, and the film then carries BY-NC-SA).
 - **ND**: a no-derivatives licence allows only verbatim copies. Any edit at all breaks it, so
   these are hidden in searches and refused by fetch.
@@ -55,7 +55,7 @@ elsewhere (rightsstatements.org "No Copyright – United States"); the basis say
 
 Creative Commons asks for **title, author, source and licence** (with a link to the licence where
 the medium allows one; in a film, the licence name on screen plus links in the post or
-description is the norm). `check.py credits` writes:
+description is the norm). `check credits` writes:
 
 - a full list with every item's page and licence link (for the post, the description, or a
   credits page),

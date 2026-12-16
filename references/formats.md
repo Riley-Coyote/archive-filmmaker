@@ -22,13 +22,13 @@ shot in, and `"frame": "whole"` shows a picture uncropped inside any of them.
 
 ## Encoding
 
-`cut.py` writes H.264 High, yuv420p, BT.709 colour, CRF 17, peak 20 Mb/s at 1080p, `-preset veryfast`
-(two to three times faster than slower presets for a small size cost). `deliver.py` adds AAC
+The tools write H.264 High, yuv420p, BT.709 colour, CRF 17, peak 20 Mb/s at 1080p, `-preset veryfast`
+(two to three times faster than slower presets for a small size cost). `deliver` adds AAC
 320 kb/s at 48 kHz and `+faststart` so the file starts playing before it has downloaded.
 
 Grain is expensive. A grainy 1080p film at CRF 17 sits near the 20 Mb/s peak: about 375 MB for
 2:30. That is the master. For the copy that gets posted or sent to a phone, cap it:
-`deliver.py --max-mb 200` re-encodes once at the bitrate that fits (about 10 Mb/s for 2:30,
+`deliver --max-mb 200` re-encodes once at the bitrate that fits (about 10 Mb/s for 2:30,
 plenty for 1080p; platforms re-encode lower anyway). Square needs less: `--max-mb 150`.
 A film over a platform's length (2:30 on X's free tier, which stops at 2:20) is delivered with
 `--platform none` and a size cap, and the person is told which accounts can post it.

@@ -60,6 +60,8 @@ Between two equally good shots, the freer one costs less: every licensed item is
 ## Looking and listening
 
 ```sh
+python3 "$AFM" selects                                                 # every film, all the way through, new moments each run
+python3 "$AFM" selects KEY --from 300 --span 60                        # one stretch of one film, shot by shot
 python3 "$AFM" look probe footage/KEY/FILE                             # size, rate, interlacing, suggested prep
 python3 "$AFM" look sheet FILE --from 60 --to 240 --every 2 --out sheet.jpg
 python3 "$AFM" look scenes FILE --out shots.jpg                        # where the film's own cuts are

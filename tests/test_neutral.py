@@ -88,6 +88,28 @@ class Film(unittest.TestCase):
         self.assertGreater(red[80:100, 150:170].mean() - red[:12, :12].mean(), 8)
         self.assertGreater(np.abs(self.frame(film, 1.1) - self.frame(film, 2.9)).mean(), 2)
 
+    def test_black_edges_can_be_left_out(self):
+        self.ffmpeg("-i", "red.mp4", "-vf", f"scale={W // 2}:{H},setsar=1,pad={W}:{H}:{W // 4}:0", "-crf", "4", "barred.mp4")
+        self.cut["sources"]["red"]["file"] = "barred.mp4"
+        self.cut["shots"] = [{"src": "red", "dur": 1}]
+        self.assertLess(self.frame(self.render(), 0.5)[:, :W // 4 - 4].max(), 12)
+        self.cut["sources"]["red"]["crop"] = [0.25, 0, 0.75, 1]
+        np.testing.assert_allclose(self.frame(self.render(), 0.5)[:, 2:-2].min((0, 1)), RED, atol=6)
+        self.cut["sources"]["red"]["crop"] = [0.75, 0, 0.25, 1]
+        self.assertIn("crop is [left, top, right, bottom]", self.tool("cut", "plan", "cut.json", success=False))
+
+    def test_words_off_the_screen_are_mentioned(self):
+        words = {"say": "a line far too long to fit across a small screen", "size": 0.12, "dur": 1}
+        self.cut["formats"]["square"] = [H, H]
+        self.cut["shots"] = [{"src": "red", "dur": 1, "text": [words]}]
+        said = self.tool("cut", "plan", "cut.json")
+        self.assertIn("runs off the wide screen", said)
+        self.assertIn("runs off the square screen", said)
+        words["say"] = "short"
+        self.assertNotIn("runs off", self.tool("cut", "plan", "cut.json"))
+        words["pos"] = "middle"
+        self.assertIn("Text pos is", self.tool("cut", "plan", "cut.json", success=False))
+
     def test_black_said_either_way(self):
         self.cut["shots"] = [{"black": 1.5}, {"black": True, "dur": 2}]
         self.assertIn("2 shots, 3.50s", self.tool("cut", "plan", "cut.json"))

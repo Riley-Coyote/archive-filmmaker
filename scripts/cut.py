@@ -70,6 +70,8 @@ class Source:
     ledger: dict | None = None
     uses: list = field(default_factory=list)   # ledger entries inside a piece built for the film
     matrix: str = ""                           # how the file says its colour is stored, if it does
+    full: tuple = ()                           # its whole size, when w and h are only the part being kept
+    keep: str = ""                             # ffmpeg crop that leaves that part
 
 
 @dataclass
@@ -85,13 +87,30 @@ class Shot:
         return self.d.get(f"{key}_{fmt}", self.d.get(key, default))
 
 
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def keep_part(src, crop):
+    """Use only part of every frame: [left, top, right, bottom] as fractions. For black edges printed into a film."""
+    src.full = (src.w, src.h)
+    if crop is None:
+        return
+    if len(crop) != 4 or not (0 <= crop[0] < crop[2] <= 1 and 0 <= crop[1] < crop[3] <= 1):
+        sys.exit(f"source {src.name}: crop is [left, top, right, bottom], each from 0 to 1.")
+    x, y = int(crop[0] * src.w) // 2 * 2, int(crop[1] * src.h) // 2 * 2
+    src.w, src.h = max(2, int(crop[2] * src.w - x) // 2 * 2), max(2, int(crop[3] * src.h - y) // 2 * 2)
+    src.keep = f"crop={src.w}:{src.h}:{x}:{y}"
+
+
 def load(path):
     global _folder
     _folder = base = os.path.dirname(os.path.abspath(path))
-    cut = json.load(open(path))
+    cut = read_json(path)
     fps = float(cut.get("fps", 24))
     led_path = os.path.join(base, cut.get("footage", "footage/ledger.json"))
-    ledger = {e["key"]: e for e in json.load(open(led_path))} if os.path.exists(led_path) else {}
+    ledger = {e["key"]: e for e in read_json(led_path)} if os.path.exists(led_path) else {}
     sources = {}
     for name, s in cut.get("sources", {}).items():
         entry = None
@@ -119,6 +138,7 @@ def load(path):
             sources[name] = Source(name, p, "video", w, h, info.get("fps", 0), info.get("duration", 0),
                                    s.get("prep", "none"), float(s.get("denoise", 0)), ledger=entry, uses=uses,
                                    matrix=info.get("matrix", ""))
+        keep_part(sources[name], s.get("crop"))
     if not cut.get("shots") or not 0 < fps <= 240:
         sys.exit("The cut needs shots and a valid frame rate.")
     shots, f = [], 0
@@ -228,7 +248,9 @@ class Reader:
             chain = colour_in(src)
             if PREP.get(src.prep):
                 chain.append(PREP[src.prep])
-            chain.append(f"scale={self.sw}:{self.sh}:flags=lanczos,setsar=1")
+            chain.append(f"scale={src.full[0]}:{src.full[1]}:flags=lanczos,setsar=1")
+            if src.keep:
+                chain.append(src.keep)
             if src.denoise:
                 dn = src.denoise
                 chain.append(f"hqdn3d={dn}:{dn}:{dn * 2.5}:{dn * 2.5}")
@@ -251,17 +273,18 @@ class Reader:
     def _grab_still(self, src, d, vf_grade):
         if src.kind == "image":
             cmd = ["ffmpeg", "-v", "error", "-i", src.path]
-            pre = []
+            pre = [src.keep] if src.keep else []
         else:
             cmd = ["ffmpeg", "-v", "error", "-ss", f"{float(d.get('in', 0)):.3f}", "-i", src.path]
             pre = colour_in(src) + ([PREP[src.prep]] if PREP.get(src.prep) else [])
-            pre.append(f"scale={src.w}:{src.h}:flags=lanczos,setsar=1")
+            pre.append(f"scale={src.full[0]}:{src.full[1]}:flags=lanczos,setsar=1" + ("," + src.keep if src.keep else ""))
         chain = pre + vf_grade + ["format=bgr24"]
         out = subprocess.run(cmd + ["-frames:v", "1", "-vf", ",".join(chain), "-f", "image2pipe", "-vcodec", "png", "-"],
                              capture_output=True).stdout
         img = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR) if out else None
         if img is None:
-            sys.exit(f"could not read a frame from {src.path}")
+            sys.exit(f"{src.name}: no picture at {float(d.get('in', 0)):.2f}s" +
+                     (f" (it runs {src.duration:.2f}s)." if src.kind == "video" else f": {src.path} can't be read."))
         big = max(img.shape[:2])
         if big > 5760:  # a 50-megapixel scan: keep 3x headroom over 1080p-4K framing, drop the rest once
             f = 5760 / big
@@ -426,6 +449,9 @@ def typefaces(cut):
         for it in text_items(d):
             if it.get("align", "center") not in ALIGN:
                 sys.exit(f"Text align is left, center or right, not {it['align']!r}.")
+            pos = it.get("pos", "lower")
+            if not (isinstance(pos, list) and len(pos) == 2) and pos not in POS:
+                sys.exit(f"Text pos is {', '.join(POS)} or [x, y], not {pos!r}.")
             face = face_for(it, cut.get("look", {}))
             fonts.check(face, it["say"])
             found.add(face)
@@ -485,6 +511,19 @@ def shade(frame, a, x0, y0, size, strength):
     frame[ys:ye, xs:xe] = (frame[ys:ye, xs:xe].astype(np.float32) * (1 - sub)).astype(np.uint8)
 
 
+def set_words(it, look, W, H):
+    """The words as a mask, where its corner goes, and the size of the type in pixels."""
+    size = int(round(H * float(it.get("size", 0.045)) if it.get("size", 0.045) < 1 else it["size"]))
+    align = it.get("align", "center")
+    mask, pad = text_mask(it["say"], size, face_for(it, look), float(it.get("tracking", 0)),
+                          float(it.get("leading", 1.22)), align)
+    pos = it.get("pos", "lower")
+    # a named height keeps aligned text off the edge; with [x, y], x is where the text's own edge sits
+    cx, cy = pos if isinstance(pos, list) else (0.07 + 0.86 * ALIGN[align], POS[pos])
+    h, w = mask.shape
+    return mask, pad, int(round(cx * W - pad - (w - 2 * pad) * ALIGN[align])), int(round(cy * H - h / 2)), size
+
+
 def draw_text(frame, t_local, items, look):
     H, W = frame.shape[:2]
     for it in items or []:
@@ -494,16 +533,8 @@ def draw_text(frame, t_local, items, look):
             continue
         u = t_local - at
         alpha = min(1.0, u / fade if fade else 1.0, (dur - u) / fade if fade else 1.0)
-        size = int(round(H * float(it.get("size", 0.045)) if it.get("size", 0.045) < 1 else it["size"]))
-        align = it.get("align", "center")
-        a, pad = text_mask(it["say"], size, face_for(it, look), float(it.get("tracking", 0)),
-                           float(it.get("leading", 1.22)), align)
-        pos = it.get("pos", "lower")
-        # a named height keeps aligned text off the edge; with [x, y], x is where the text's own edge sits
-        cx, cy = pos if isinstance(pos, list) else (0.07 + 0.86 * ALIGN[align], POS.get(pos, 0.76))
+        a, _, x0, y0, size = set_words(it, look, W, H)
         h, w = a.shape
-        x0 = int(round(cx * W - pad - (w - 2 * pad) * ALIGN[align]))
-        y0 = int(round(cy * H - h / 2))
         xs, ys, xe, ye = max(0, x0), max(0, y0), min(W, x0 + w), min(H, y0 + h)
         if xe <= xs or ye <= ys:
             continue
@@ -657,12 +688,20 @@ def cmd_plan(cut, fps, sources, shots, base):
             if float(t.get("dur", 3)) < need:
                 said = t["say"].replace("\n", " ")[:30]
                 warn.append(f"shot {s.i + 1}: \"{said}\" is on for {t.get('dur', 3)}s; {words} words read in about {need:.1f}s (fine if it is meant to flash by)")
+    for fmt, (W, H) in cut.get("formats", {"wide": [1920, 1080]}).items():
+        for s in shots:
+            for t in s.get("text", fmt, []) or []:
+                mask, pad, x, y, _ = set_words(t, cut.get("look", {}), W, H)
+                if min(x, y) + pad < 0 or x + mask.shape[1] - pad > W or y + mask.shape[0] - pad > H:
+                    said = t["say"].replace("\n", " ")[:30]
+                    warn.append(f"shot {s.i + 1}: \"{said}\" runs off the {fmt} screen. Break it with \\n or set it smaller, "
+                                "if you didn't mean it to")
     for src in sources.values():
         if src.ledger is None and not cut["sources"][src.name].get("made"):
             warn.append(f"source {src.name} is a bare file, not from the ledger: check.py rights will flag it")
     target = cut.get("length")
     if target and abs(total / fps - float(target)) > 0.5:
-        warn.append(f"length is {total / fps:.2f}s, the brief says {target}s")
+        warn.append(f"the film runs {total / fps:.2f}s and \"length\" asks for {target}s (dissolves overlap, so they shorten it)")
     for w in warn:
         print("  ! " + w)
 

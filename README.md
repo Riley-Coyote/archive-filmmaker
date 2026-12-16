@@ -76,7 +76,7 @@ For local use, Python 3.12 is a good starting point. On the first edit, the assi
 ## How it works
 
 - **Find the story.** [Scout](scripts/scout.py) searches several phrases at once, groups duplicate results and keeps links to the records. The [story guide](references/story.md) helps the editor follow details across collections.
-- **Choose the shots.** [Selects](scripts/selects.py) samples scenes and creates contact sheets with timecodes. It can find compositions with similar light and edges across different reels.
+- **Choose the shots.** [Selects](scripts/selects.py) makes contact sheets from all the way through each reel, at different moments every time, so two filmmakers with the same footage start from different pictures. It can find compositions with similar light and edges across different reels.
 - **Cut it your way.** Dissolves, moves, speed changes, grades and any typeface come from [one cut list](references/cutlist.md). A split screen or anything else built by hand comes in as a source and keeps the credits of whatever is inside it.
 - **Build the sound.** A fragment of a record can become a sustained score. The optional [audio tools](references/hearing.md) help compare passages, map a mix and check speech. The pictures come from archival material. A synthetic narrator is optional, requested explicitly and credited.
 - **Revise the cut.** [Make](scripts/make.py) reuses unchanged shots during editing, rebuilds affected dissolves and checks the finished file for missing frames and mismatched sound. Each version includes a review sheet, a timeline, source records and credits. Keep the project and its footage together for future edits.

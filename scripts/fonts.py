@@ -1,7 +1,7 @@
 """Find a typeface for the words in a film, by name or by file.
 
-  python3 fonts.py              every family on this machine, with its styles
-  python3 fonts.py garamond     the ones whose name contains a word
+  python3 fonts.py              every family on this machine, by name
+  python3 fonts.py WORD         the ones whose name contains a word, with their styles
 
 In the cut list, a text item's "font" is a family name ("Baskerville"), a font file in the
 project ("fonts/CourierPrime.ttf"), or nothing, which means Inter, the one that ships here.
@@ -131,10 +131,14 @@ def main():
     for family, style, *_ in installed():
         if plain(a.word) in plain(family):
             families.setdefault(family, dict())[style] = True
-    for family in sorted(families, key=str.lower):
-        print(f"{family}: {', '.join(families[family])}")
-    if not families:
+    names = sorted(families, key=str.lower)
+    if not names:
         sys.exit(f"No family here has {a.word!r} in its name.")
+    if a.word:
+        for family in names:
+            print(f"{family}: {', '.join(families[family])}")
+    else:
+        print(f"{len(names)} families: {', '.join(names)}.\nAdd a word from a name to see its styles.")
 
 
 if __name__ == "__main__":

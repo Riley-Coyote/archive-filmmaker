@@ -50,6 +50,7 @@ Two shots, a hard cut between them, the film's own sound running under both. Not
 | `made` | What it is, in a few words. Never a way round a missing archive receipt |
 | `uses` | The ledger keys of archive items inside something you built. Their rights are checked and their credits written like any others |
 | `credit` | Its line in the credits. Left out, the line is the `made` text, or nothing if it has `uses`. `""` keeps it off the card, which suits a title you drew |
+| `crop` | The part of the picture to keep: `[left, top, right, bottom]`, from 0 to 1. For black edges printed into an old film. `selects` spots them and gives the numbers |
 | `prep` | For old video: `ivtc` (film transferred at 29.97 back to 24), `deinterlace`, `decimate`. `look probe` suggests one |
 | `denoise` | 0 to 3. One or two calms heavy grain. More turns faces to plastic |
 
@@ -81,8 +82,7 @@ They play in order. A dissolve overlaps the next shot, so the film is as long as
 
 ```json
 {"name": "door", "src": "reel", "in": 61.5, "dur": 4, "speed": 0.5,
- "frame": [0.3, 0.4, 2], "to": "whole", "frame_square": [0.35, 0.4, 1.6],
- "grade": "silver", "levels": "auto", "dissolve": 1}
+ "frame": [0.3, 0.4, 2], "to": "whole", "frame_square": [0.35, 0.4, 1.6]}
 ```
 
 Black is `{"black": 1.5}`, where the number is seconds. It can have a `name` and `text` too.
@@ -117,8 +117,7 @@ Black is `{"black": 1.5}`, where the number is seconds. It can have a `name` and
 ## Words
 
 ```json
-"text": [{"say": "Two lines,\nif you like", "at": 0.5, "dur": 3, "font": "Baskerville", "weight": "Italic",
-          "size": 0.06, "pos": "upper", "align": "left"}]
+"text": [{"say": "Two lines,\nif you like", "at": 0.5, "dur": 3, "font": "NAME OF A FAMILY", "weight": "NAME OF A STYLE"}]
 ```
 
 | Key | What it does | Left out |
@@ -128,7 +127,7 @@ Black is `{"black": 1.5}`, where the number is seconds. It can have a `name` and
 | `fade` | Seconds to fade in and out. 0 makes them pop | 0.5 |
 | `font` | A family on this machine (`afm.py fonts` lists them), or a font file in the project: `"fonts/Mine.ttf"` | The film's, or Inter |
 | `weight` | A style by its own name: `Light`, `Bold Italic`, `Condensed Black` | The family's ordinary one |
-| `size` | A fraction of the screen's height, or pixels if it's over 1 | 0.045 |
+| `size` | A fraction of the screen's height, or pixels if it's over 1. Under about 0.03 is hard to read on a phone | 0.045 |
 | `pos` | `top`, `upper`, `center`, `lower`, `bottom`, or `[x, y]` | `lower` |
 | `align` | `left`, `center` or `right`. With `[x, y]`, `x` is where that edge of the words sits | `center` |
 | `leading` | Line spacing | 1.22 |

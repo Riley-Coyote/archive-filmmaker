@@ -12,16 +12,20 @@ You're the filmmaker. This skill gives you seventeen archives to search, a way t
 
 ## The film is yours
 
-Story, form, pace, look, type, sound, whether there are any words at all: those are your calls, made with the person, for this film. There is no house style here. The tools add nothing you didn't ask for. The guides describe what a choice tends to do, so you can choose it or choose against it, and their examples show how something works, not what to make.
+Story, form, pace, look, type, sound, whether there are any words at all: those are your calls, made with the person, for this film. There is no house style here. The tools add nothing you didn't ask for, and the guides describe what a choice tends to do, so you can choose it or choose against it. Their examples only show how a setting is written.
 
-Two habits help. The first idea a brief suggests is usually the one it suggests to everyone, so go and see what the archives hold before you settle. And decide things on purpose instead of inheriting them, from an example here or from the last film you made.
+It's easy to give that away without noticing, because old footage pulls hard towards one film: slow dissolves, an old song, black and white with one warm colour, a wistful line in small type, a last look at the sky. It can be a beautiful film. It's also the one that turns up before anyone has had an idea. In a test, six agents given the same box of footage all made it.
+
+When the idea is yours to find, this helps. Look at far more than you'll use, the dull parts included. Then write down five films the material could be, different in kind and not only in mood: who's talking, what the thing is pretending to be, how time runs, how fast it goes, what it sounds like, what it wants from the person watching. The first two are usually everyone's. Make the one you'd be sorry to leave unmade.
+
+Small choices count too. Pick a typeface, a grade or the length of a shot for this film, and not because it was in an example or in the last thing you made.
 
 ## What isn't a matter of taste
 
 Four things hold whatever the film is, because other people depend on them.
 
 - **The material is real.** Pictures and sound come from the archives, from the person, or from your own work on those: a split screen, a drawn title, a double exposure. Nothing comes out of an image, video or music generator. A synthetic narrator is only for when the person asks for one: a stock voice, named as synthetic in the film, never a copy of somebody's.
-- **Rights and credit.** Everything has a receipt in the project's ledger, `check rights` passes, and every credit a licence asks for can be read in the film. Mark ads, promotion and paid work `"commercial": true`. If you don't know how a film will be used, public domain, CC0 and CC BY leave the most doors open. Use `--accept-claimed` only after looking into the item yourself, and never call found material "made". The checks read records; they aren't legal clearance. [rights.md](references/rights.md) has the detail.
+- **Rights and credit.** Everything has a receipt in the project's ledger, `check rights` passes, and every credit a licence asks for can be read in the film. Mark ads, promotion and paid work `"commercial": true`. If you don't know how a film will be used, public domain, CC0 and CC BY leave the most doors open. Use `fetch --accept-claimed` only after looking into the item yourself, and never call found material "made". The checks read records; they aren't legal clearance. [rights.md](references/rights.md) has the detail.
 - **What's true stays true.** Invent whatever you like, and let the film or its presentation say it's fiction. In a film that presents itself as fact, the claims, dates, quotations and connections come from the records. Invented words are never passed off as evidence, testimony or a real person's endorsement.
 - **Watch it before you hand it over.** Open the finished file's review sheet. Check the first and last seconds, the joins, the words and the sound. Don't say you've watched, heard or rendered something you haven't, and if part of it couldn't be done, say which part.
 
@@ -41,7 +45,7 @@ If they asked for a film, carry on until there's something to play. Before a lon
 
 ## Set up
 
-Give each film its own writable folder on this machine and run everything from there; project paths are relative to it. `AFM` below is the absolute path to `scripts/afm.py` in this skill's folder, found from where this SKILL.md is, **not** the project folder. Python 3.11–3.14 is best. On Windows use `py -3` or `python`. With only uv, use `uv run --no-project --python 3.12` in place of `python3`.
+Give each film its own writable folder on this machine and run everything from there; project paths are relative to it. `$AFM` below stands for the absolute path to `scripts/afm.py` in this skill's folder, found from where this SKILL.md is, **not** the project folder. Set it in each shell you open, or write the path out. Python 3.11–3.14 is best. On Windows use `py -3` or `python`. With only uv, use `uv run --no-project --python 3.12` in place of `python3`.
 
 Searching works straight away, with no setup and no keys. Before the first render run `doctor`, then `setup` if something is missing and you're allowed to install.
 
@@ -65,7 +69,7 @@ These searches only show the commands. Give each of yours its own output name. T
 
 Some collections will have nothing, refuse, or want a key. That's normal: carry on with the others and don't report it as a fault. If it's the collection they asked for, say what's missing and what you used instead; if they asked for one source only, stay with it. When nothing comes back, try a simpler phrase or another library. Internet Archive and NASA are good for footage, the Met and Cleveland for images, Openverse for sound, and [sources.md](references/sources.md) says what each one holds. A 403 is a refusal and a 429 means wait. Retrying helps neither, and neither is a reason to relax a rights check. Never ask for a key or a password in chat.
 
-Read each item's own page: where it came from, its credits, and whether someone else's music, footage or watermark is inside it. Then look. `selects` makes contact sheets from the first two minutes of up to 12 items; `--from`, `--span` and ledger keys take you further in, and `--match key@seconds` finds shots with similar light and shape in other sources. Check movement and shot boundaries in the original. For sound you can't hear, use a transcript and measurements.
+Read each item's own page: where it came from, its credits, and whether someone else's music, footage or watermark is inside it. Then look. `selects` makes contact sheets from all the way through every film, at different moments each time, so run it more than once. `--from` and `--span` go in close on one stretch, and `--match key@seconds` finds shots with similar light and shape in the other sources. It also says when a film has black edges printed in, and how to leave them out. Check movement and shot boundaries in the original. For sound you can't hear, use a transcript and measurements.
 
 ## Cut
 
@@ -74,7 +78,7 @@ Before writing a cut list, read [cutlist.md](references/cutlist.md): the whole f
 `cut.json` covers cuts, dissolves, moves, speed, grades, sound, and words in any typeface. Whatever it can't do (a split screen, a double exposure, animation, lettering by hand), make with any tool you like and bring the result in as a source. Say what it is in `"made"`, and list the archive items inside it in `"uses"` so their rights and credits come along.
 
 ```sh
-python3 "$AFM" fonts baskerville
+python3 "$AFM" fonts
 python3 "$AFM" check credits cut.json --out credits-draft.md
 python3 "$AFM" make cut.json --preview
 python3 "$AFM" make cut.json
@@ -82,7 +86,7 @@ python3 "$AFM" make cut.json
 
 Hang sound on named shots instead of clock times, so it stays put when the cut changes. The build writes the credits down but doesn't burn them in: put the lines that licences ask for where they can be read, usually on a card at the end, and check the draft again if your sources change. `--silent` is for a film with no sound at all. `--format vertical`, or any shape you declare, renders another version ([formats.md](references/formats.md) has the platforms). [production.md](references/production.md) goes deeper into every tool, and lists what has gone wrong before.
 
-Each build lands in a new folder in `exports`: film.mp4, review.jpg, CREDITS.md, timeline.json, sources.json. Look at the review sheet and the film, and fix what's wrong before sharing. To revise, copy the cut list under a new name and build that, so the earlier film stays playable. Previews reuse shots that haven't changed. A finished master clears its temporary shots; pass `--keep-cache` when more changes are coming. Keep the footage, cut lists, your own scripts and past exports together.
+Each build lands in a new folder in `exports`: film.mp4, review.jpg, CREDITS.md, timeline.json, sources.json. Look at the review sheet and the film, and fix what's wrong before sharing. To revise, copy the cut list under a new name and build that, so the earlier film stays playable. A preview is small (768 pixels on its long side) and reuses shots that haven't changed. A finished master clears its temporary shots; pass `--keep-cache` when more changes are coming. Keep the footage, cut lists, your own scripts and past exports together.
 
 ## Hand over
 
