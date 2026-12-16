@@ -4,6 +4,7 @@ doctor                     check availability without installing anything
 setup [--audio] [--speech] create a private runtime, adding optional tools on request
 search, scout              search without installing the renderer
 selects, make              inspect candidate shots or build a checked film
+cleanup [--apply]          inspect or remove verified shots in this project
 fetch, look, cut, sound, deliver, check, listen, hear   individual tools (--help)
 """
 import argparse
@@ -21,7 +22,7 @@ PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CORE = ["numpy>=1.24,<3", "opencv-python-headless>=4.8,<6", "Pillow>=10,<14"]
 AUDIO = ["onnxruntime>=1.17,<2", "tokenizers>=0.19,<1", "matplotlib>=3.8,<4"]
 TOOLS = "fetch look cut sound deliver check listen hear selects make".split()
-QUICK = ["search", "scout"]
+QUICK = ["search", "scout", "cleanup"]
 
 
 def run(args, **kwargs):
@@ -110,7 +111,9 @@ def doctor():
     print("FFmpeg, FFprobe, H.264, AAC and loudness:", "passed" if media else "run setup")
     print("Optional audio analysis:", "installed" if imports("onnxruntime,tokenizers,matplotlib") else "off")
     print("Optional transcription:", "installed" if imports("faster_whisper") else "off")
-    print("Libraries requiring missing keys:", ", ".join(missing) or "none", "(others can be tried without these keys)")
+    print("You can start searching without API keys.")
+    if missing:
+        print("Optional direct connections not configured:", ", ".join(missing))
     if not core or not media:
         sys.exit(1)
 

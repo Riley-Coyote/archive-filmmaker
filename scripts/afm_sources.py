@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import csv
 import io
+import http.client
 import json
 import os
 import re
@@ -61,7 +62,7 @@ OFFERS = {
     "svs": ("video", "image"), "aic": ("image",), "cma": ("image",), "wellcome": ("image",),
     "dvids": KINDS, "openverse": ("image", "audio"), "freesound": ("audio",),
 }
-# Free keys some libraries need. Without one, "all" skips them (and says so).
+# Free keys some libraries need. Without one, "all" skips those direct calls.
 NEEDS_KEY = {"nypl": "NYPL_API_TOKEN", "dvids": "DVIDS_API_KEY", "freesound": "FREESOUND_API_KEY"}
 # Statuses fetch.py takes without a switch; pd-claimed and claimed licences need --accept-claimed.
 USABLE = ("pd", "cc0", "by", "by-sa", "nc")
@@ -71,7 +72,7 @@ RANK = {"pd": 0, "cc0": 0, "by": 1, "pd-claimed": 2, "by-sa": 2, "nc": 3, "uncle
 
 def missing_key(source):
     env = NEEDS_KEY.get(source)
-    return env if env and not os.environ.get(env) else None
+    return env if env and not os.environ.get(env, "").strip() else None
 
 
 class SourceError(Exception):
@@ -96,7 +97,7 @@ def _get(url: str, *, headers: dict | None = None, timeout: int = 60, tries: int
                 time.sleep(min(wait, 30))
                 continue
             raise SourceError(f"{e.code} {e.reason} for {urllib.parse.urlsplit(url).hostname}") from None
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+        except (urllib.error.URLError, TimeoutError, http.client.IncompleteRead, json.JSONDecodeError) as e:
             last = e
             if i < tries - 1:
                 time.sleep(2.0 * (i + 1))
@@ -374,7 +375,7 @@ IA_FILM_COLLECTIONS = ("prelinger", "avgeeks", "fedflix", "ephemera", "nasa", "u
                        "academic_films", "educationalfilms")
 
 
-def search_ia(query, kind="video", limit=10, strict=True, scope="auto"):
+def search_ia(query, kind="video", limit=10, strict=True, scope="auto", *, obscure=False):
     """scope: "films" = the curated film collections (default for video); "marked" = anything with
     a public-domain mark or in a trusted collection; strict=False = no rights pre-filter at all."""
     mt = _IA_MEDIATYPE.get(kind, "movies")
@@ -382,22 +383,39 @@ def search_ia(query, kind="video", limit=10, strict=True, scope="auto"):
     if scope == "auto":
         scope = "films" if mt == "movies" else "marked"
     if strict and scope == "films":
-        q += f" AND (collection:({' OR '.join(IA_FILM_COLLECTIONS)}) OR identifier:gov.archives*)"
+        extra = ""
+        if obscure:
+            # Keep the same rights checks for family collections outside the usual film shelves.
+            extra = (' OR identifier:ALCF* OR title:"home movie" OR title:"home movies"'
+                     ' OR title:outtakes OR title:"sales training" OR title:"educational film"')
+        q += f" AND (collection:({' OR '.join(IA_FILM_COLLECTIONS)}) OR identifier:gov.archives*{extra})"
     elif strict:
         q += (" AND (licenseurl:*publicdomain* OR licenseurl:*licenses/by* "
               "OR collection:(prelinger OR fedflix OR avgeeks) OR identifier:gov.archives*)")
+    fields = ["downloads", "description", "subject"] if obscure else []
     d = _get("https://archive.org/advancedsearch.php?" + _q({
-        "q": q, "fl[]": ["identifier", "title", "year", "date", "licenseurl", "collection", "rights", "creator", "mediatype"],
+        "q": q, "fl[]": ["identifier", "title", "year", "date", "licenseurl", "collection", "rights", "creator", "mediatype"] + fields,
         "rows": min(limit, 100), "output": "json"}))
     out = []
+    if d.get("error"):
+        raise SourceError("Internet Archive search failed")
     for doc in d.get("response", {}).get("docs", []):
         status, basis, lic = _ia_rights(doc)
+        metadata = {}
+        if obscure:
+            if "stream_only" in (_text(doc.get("collection")) or "").split("; "):
+                continue
+            metadata["catalogue_description"] = _text(doc.get("description"))[:30000]
+            metadata["catalogue_subject"] = _text(doc.get("subject"))[:500]
+            count = str(doc.get("downloads", ""))
+            if re.fullmatch(r"[0-9]{1,18}", count):
+                metadata["downloads"] = int(count)
         ident = doc["identifier"]
         out.append(_rec("ia", ident, kind if kind != "any" else {"movies": "video"}.get(doc.get("mediatype"), doc.get("mediatype", "video")),
                         doc.get("title", ident), date=doc.get("year") or doc.get("date", ""),
                         page=f"https://archive.org/details/{ident}", media=None,
                         preview=f"https://archive.org/services/img/{ident}", status=status, basis=basis, **lic,
-                        credit=_text(doc.get("creator"))))
+                        credit=_text(doc.get("creator")), **metadata))
     return out
 
 
@@ -445,11 +463,42 @@ def resolve_ia(rec):
 _LOC_FORMAT = {"video": "online-format:video", "image": "online-format:image", "audio": "online-format:audio"}
 
 
+# Search, resolve and fetch share one budget within each command. A denial is
+# terminal for this library in this run. Do not hammer it for each remaining item.
+_loc_next = 0.0
+_loc_paused = None
+
+
+def _loc_json(url, field, timeout):
+    global _loc_next, _loc_paused
+    if _loc_paused:
+        raise SourceError(_loc_paused)
+    delay = _loc_next - time.monotonic()
+    if delay > 0:
+        time.sleep(delay)
+    _loc_next = time.monotonic() + 3.1
+    try:
+        data = _get(url, timeout=timeout, tries=1)
+    except SourceError as e:
+        code = str(e).split(" ", 1)[0]
+        if code in ("403", "429"):
+            why = "declined this request" if code == "403" else "rate limited requests"
+            _loc_paused = f"Library of Congress {why} (HTTP {code}). Paused for this run. No API key required."
+            raise SourceError(_loc_paused) from None
+        if code.startswith(("JSONDecodeError", "IncompleteRead", "TimeoutError")):
+            _loc_paused = "Library of Congress did not send complete JSON. Paused for this run."
+            raise SourceError(_loc_paused) from None
+        raise
+    if not isinstance(data, dict) or field not in data:
+        raise SourceError("Library of Congress returned an unexpected response.")
+    return data
+
+
 def search_loc(query, kind="any", limit=10):
-    params = {"q": query, "fo": "json", "c": min(limit * 2, 100)}
+    params = {"q": query, "fo": "json", "c": min(limit * 2, 100), "at": "results"}
     if kind in _LOC_FORMAT:
         params["fa"] = _LOC_FORMAT[kind]
-    d = _get("https://www.loc.gov/search/?" + _q(params), timeout=90)
+    d = _loc_json("https://www.loc.gov/search/?" + _q(params), "results", timeout=30)
     out = []
     for r in d.get("results", []):
         url = r.get("url") or str(r.get("id", "")).replace("http://", "https://")
@@ -467,7 +516,7 @@ def search_loc(query, kind="any", limit=10):
 
 
 def resolve_loc(rec):
-    j = _get(rec["page"].rstrip("/") + "/?fo=json", timeout=90)
+    j = _loc_json(rec["page"].rstrip("/") + "/?fo=json", "item", timeout=60)
     item = j.get("item", {})
     rights = _text(item.get("rights_advisory") or item.get("rights") or item.get("rights_information"))
     status, basis = _rights_from_text(rights)
@@ -523,30 +572,41 @@ def resolve_loc(rec):
 
 # ---------------------------------------------------------------- Smithsonian
 
-def search_si(query, kind="image", limit=10):
+def search_si(query, kind="image", limit=10, *, cc0_only=True):
     key = os.environ.get("SI_API_KEY") or os.environ.get("DATA_GOV_API_KEY") or "DEMO_KEY"
     typ = {"image": "Images", "video": "Videos"}.get(kind, "Images")
+    # Open metadata does not guarantee that the corresponding media are open.
+    q = f"({query}) AND online_media_type:{typ}"
+    if cc0_only:
+        q += " AND media_usage:CC0"
     d = _get("https://api.si.edu/openaccess/api/v1.0/search?" + _q({
-        "q": f"{query} AND online_media_type:{typ}", "rows": min(limit * 2, 100), "api_key": key}))
+        "q": q, "rows": min(limit * 2, 100), "api_key": key}), timeout=20, tries=1)
+    response = d.get("response") or {}
+    if not isinstance(response.get("rows"), list):
+        raise SourceError("Smithsonian returned an unexpected response.")
     out = []
-    for r in d.get("response", {}).get("rows", []):
-        c = r.get("content", {})
-        dnr = c.get("descriptiveNonRepeating", {})
-        for m in (dnr.get("online_media", {}) or {}).get("media", []):
+    for r in response["rows"]:
+        c = r.get("content") or {}
+        dnr = c.get("descriptiveNonRepeating") or {}
+        for m in (dnr.get("online_media") or {}).get("media") or []:
             usage = (m.get("usage") or {}).get("access", "")
+            if m.get("type") != typ or (cc0_only and usage != "CC0"):
+                continue
             status = "cc0" if usage == "CC0" else "restricted"
             best = next((res.get("url") for res in (m.get("resources") or [])
-                         if "high-resolution jpeg" in (res.get("label") or "").lower()), None)
+                         if typ == "Images" and "high-resolution jpeg" in (res.get("label") or "").lower()), None)
             url = best or m.get("content") or ""
+            if not url:
+                continue
             if "ids.si.edu/ids/deliveryService" in url and "max=" not in url:
-                url += "&max=4000"  # the default delivery is a small web image
-            out.append(_rec("si", m.get("idsId") or r.get("id"), "video" if m.get("type") == "Videos" else "image",
+                url += "&max=4000"
+            out.append(_rec("si", m.get("idsId") or r.get("id"), kind,
                             r.get("title", ""), date=_text((c.get("indexedStructured") or {}).get("date")),
-                            page=dnr.get("record_link", ""), media=url or None,
+                            page=dnr.get("record_link", ""), media=url,
                             preview=m.get("thumbnail"), status=status,
                             basis=f"Smithsonian usage: {usage or 'not stated'}",
                             credit=f"{dnr.get('data_source', '')}", record=r.get("id")))
-            break  # one media per record keeps the list varied
+            break
         if len(out) >= limit:
             break
     return out
@@ -976,12 +1036,14 @@ def _openverse_headers():
     return {"Authorization": f"Bearer {_ov_token['token']}"}
 
 
-def search_openverse(query, kind="image", limit=10):
+def search_openverse(query, kind="image", limit=10, *, provider_filter=None):
     kind = "audio" if kind == "audio" else "image"
     ep = "audio" if kind == "audio" else "images"
+    params = {"q": query, "license": "cc0,pdm,by,by-sa,by-nc,by-nc-sa", "page_size": min(limit * 2, 50)}
+    if provider_filter:
+        params["source"] = provider_filter
     try:
-        d = _get(f"https://api.openverse.org/v1/{ep}/?" + _q({
-            "q": query, "license": "cc0,pdm,by,by-sa,by-nc,by-nc-sa", "page_size": min(limit * 2, 50)}),
+        d = _get(f"https://api.openverse.org/v1/{ep}/?" + _q(params),
             headers=_openverse_headers(), tries=2)
     except SourceError as e:
         if "429" in str(e):
@@ -993,6 +1055,8 @@ def search_openverse(query, kind="image", limit=10):
     for r in d.get("results", []):
         lic = (r.get("license") or "").lower()
         provider = (r.get("provider") or r.get("source") or "").lower()
+        if provider_filter and provider != provider_filter:
+            continue
         institution = bool(_OV_INSTITUTIONS.search(provider))
         if lic in ("cc0", "pdm"):
             status = ("cc0" if lic == "cc0" else "pd") if institution else "pd-claimed"
@@ -1022,9 +1086,9 @@ def search_openverse(query, kind="image", limit=10):
 # ---------------------------------------------------------------- Freesound
 
 def search_freesound(query, kind="audio", limit=10):
-    key = os.environ.get("FREESOUND_API_KEY")
+    key = os.environ.get("FREESOUND_API_KEY", "").strip()
     if not key:
-        raise SourceError("Freesound needs a free API key: https://freesound.org/apiv2/apply, then set FREESOUND_API_KEY")
+        return search_openverse(query, kind="audio", limit=limit, provider_filter="freesound")
     d = _get("https://freesound.org/apiv2/search/text/?" + _q({
         "query": query, "token": key, "page_size": min(limit * 2, 150),
         "filter": 'license:("Creative Commons 0" OR "Attribution" OR "Attribution NonCommercial")',
@@ -1058,6 +1122,28 @@ SEARCH = {"commons": search_commons, "europeana": search_europeana, "ia": search
 RESOLVE = {"ia": resolve_ia, "loc": resolve_loc, "nasa": resolve_nasa, "rijks": resolve_rijks,
            "svs": resolve_svs, "dvids": resolve_dvids}
 ALWAYS_RESOLVE = ("ia", "loc", "svs", "dvids")  # item-level rights live on the item page
+
+
+def available_sources(names, kind, explicit=False):
+    """Keep explicit source selections scoped and skip unavailable direct APIs."""
+    selected = []
+    for name in dict.fromkeys(names):
+        if kind != "any" and kind not in OFFERS[name]:
+            if explicit:
+                print(f"{NAMES[name]} does not search {kind}.", file=sys.stderr)
+            continue
+        key = missing_key(name)
+        if key:
+            if name == "freesound" and explicit:
+                print("Using Freesound recordings indexed by Openverse.", file=sys.stderr)
+            else:
+                if explicit:
+                    alt = "met,aic,si" if name == "nypl" else {"audio": "openverse,ia", "image": "nasa,si"}.get(kind, "ia,nasa")
+                    print(f"{NAMES[name]} is optional. Direct search needs {key}. "
+                          f"For a key-free search try --sources {alt}.", file=sys.stderr)
+                continue
+        selected.append(name)
+    return selected
 
 
 def search(source, query, kind="any", limit=10):

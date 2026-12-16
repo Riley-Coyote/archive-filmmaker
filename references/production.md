@@ -46,12 +46,12 @@ Keys, all free, set as environment variables:
   out quickly on shared machines).
 - `NYPL_API_TOKEN` — required for NYPL: https://api.repo.nypl.org/sign_up
 - `DVIDS_API_KEY` — required for DVIDS: https://api.dvidshub.net
-- `FREESOUND_API_KEY` — required for Freesound: https://freesound.org/apiv2/apply
+- `FREESOUND_API_KEY` — optional for direct Freesound access via https://freesound.org/apiv2/apply
 - `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` — Openverse throttles anonymous searches on
   shared machines; registering is free (references/sources.md says how).
 - `EUROPEANA_API_KEY` — optional; the demo key works for light use.
 
-`--sources all` skips libraries whose key isn't set and says which.
+`--sources all` quietly skips direct services without configured keys. Use `--kind audio --sources freesound` to search Freesound via Openverse when a direct key is absent.
 
 Work in one project folder: `footage/` (downloads and `ledger.json`), `cut.json`, `render/`,
 and the outputs. Use the launcher in SKILL.md.

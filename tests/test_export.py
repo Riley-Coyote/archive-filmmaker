@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import afm
+import cleanup
 
 
 class FilmExport(unittest.TestCase):
@@ -59,6 +60,44 @@ class FilmExport(unittest.TestCase):
         self.assertEqual(self.preview().count("Rendering "), 2)
         self.assertTrue((first.parent / "cut-wide-preview-03/film.mp4").is_file())
         self.assertEqual(film.read_bytes(), original)
+
+    def test_cleanup_after_master(self):
+        source = (self.project / "input.mp4").read_bytes()
+        self.preview()
+        first = self.project / "exports/cut-wide-preview-01/film.mp4"
+        original = first.read_bytes()
+        cache = cleanup.cache_dir(self.project)
+        self.assertIn("Would remove 2", self.tool("cleanup"))
+        with cleanup.locked(cache):
+            self.assertIn("Cannot lock", self.tool("cleanup", "--apply", success=False))
+        self.tool("make", "--keep-cache")
+        self.assertIn("Would remove 4", self.tool("cleanup"))
+        master = self.project / "exports/cut-wide-master-01/film.mp4"
+        preserved = master.read_bytes()
+        self.tool("make", "--silent", success=False)
+        self.assertIn("Would remove 4", self.tool("cleanup"))
+        log = self.tool("make")
+        self.assertEqual(log.count("Reusing shot"), 2)
+        self.assertIn("Removed 4 cached shots", log)
+        self.assertEqual(list(cache.iterdir()), [])
+        self.assertEqual(self.preview().count("Rendering "), 2)
+        self.assertIn("Removed 2", self.tool("cleanup", "--apply"))
+        self.assertEqual(list(cache.iterdir()), [])
+        self.assertEqual(first.read_bytes(), original)
+        self.assertEqual(master.read_bytes(), preserved)
+        self.assertEqual((self.project / "input.mp4").read_bytes(), source)
+        self.assertEqual(json.loads((self.project / "cut.json").read_text()), self.cut)
+
+    def test_modified_cache_does_not_block_rebuild(self):
+        self.preview()
+        cache = cleanup.cache_dir(self.project)
+        shot = next(cache.glob("*.mp4"))
+        shot.write_bytes(b"preserve this edit")
+        result = self.preview()
+        self.assertEqual(result.count("Reusing shot"), 1)
+        self.assertIn("Leaving an unverified cache entry untouched", result)
+        self.tool("cleanup", "--apply")
+        self.assertEqual(shot.read_bytes(), b"preserve this edit")
 
     def test_short_audio_preserves_existing_export(self):
         self.command("ffmpeg", "-v", "error", "-i", "input.mp4", "-t", "1", "short.wav")
