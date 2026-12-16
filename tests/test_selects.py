@@ -70,6 +70,12 @@ class Selects(unittest.TestCase):
             self.assertAlmostEqual(got, true, delta=0.02)
         self.assertIsNone(selects.picture_area([np.full((90, 160, 3), 90, np.uint8)]))
 
+    def test_a_night_sky_is_not_a_black_edge(self):
+        sky = np.repeat(np.linspace(0, 120, 180)[:, None], 320, axis=1)
+        planet = np.hypot(*np.meshgrid(np.arange(320) - 160, np.arange(180) - 90)) < 70
+        for dark in (sky, planet * 200):
+            self.assertIsNone(selects.picture_area([np.dstack([dark.astype(np.uint8)] * 3)]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,19 +53,27 @@ def wander(grab, start, end, n, rng):
     return found
 
 
+def bar(light):
+    """How far in a black bar on the left reaches: nothing lit, then a straight, sudden edge. A night sky has neither."""
+    white = np.percentile(light, 99)
+    lit = (light > .15 * white).mean(axis=0)
+    near = max(2, round(.03 * len(lit)))
+    full = np.flatnonzero(lit > .5)
+    dark = np.flatnonzero(lit[:full[0]] < .05) if full.size else full
+    if not dark.size or full[0] - dark[-1] > near:
+        return 0
+    step = np.median(light[:, full[0]:full[0] + near]) - np.median(light[:, max(0, dark[-1] - near):dark[-1] + 1])
+    return (dark[-1] + 1) / len(lit) if step > .1 * white else 0
+
+
 def picture_area(images):
-    """[left, top, right, bottom] of the part that ever holds a picture, or None when that is all of it."""
-    gray = [cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in images]
-    edges = []
-    for axis in (0, 1):
-        level = np.max([np.percentile(g, 90, axis=axis) for g in gray], axis=0)
-        lit = np.flatnonzero(level > 0.15 * level.max())
-        edges.append((lit[0] / len(level), (lit[-1] + 1) / len(level)))
-    (left, right), (top, bottom) = edges
-    if max(left, top, 1 - right, 1 - bottom) < 0.015:
+    """[left, top, right, bottom] of the part that holds the picture in most of a film, or None when that is all of it."""
+    light = np.percentile([cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in images], 75, axis=0)
+    edges = [bar(side) for side in (light, light.T, light[:, ::-1], light[::-1].T)]
+    if max(edges) < .015:
         return None
-    return [round(float(min(max(v, 0), 1)), 3) for v in (left + .005 * (left > 0), top + .005 * (top > 0),
-                                                        right - .005 * (right < 1), bottom - .005 * (bottom < 1))]
+    left, top, right, bottom = (e + .005 if e else 0 for e in edges)      # a hair inside the edge, which is soft
+    return [round(float(v), 3) for v in (left, top, 1 - right, 1 - bottom)]
 
 
 def tile(image, words):
