@@ -1,42 +1,51 @@
 # Finding the story
 
+Questions and ways of looking, for when you want them. None of it is a formula, and the examples are only there to show the kind of thing meant.
+
 ## Making an original story
 
-What becomes possible when shots from unrelated films share a world? Decide whose experience we follow and what changes for them. For an essay, find a question the pictures can argue over. Give the film a premise someone could retell without naming an archive or a decade.
+Shots from films that never met can share a world. Some questions that open things up:
 
-Search for performances and actions. A pause before answering, a hand leaving a switch, or a crowd looking up can carry a scene. Listen beyond the catalogue description. Cast the other side of a conversation from a different reel. A weather report might become a love letter. A school demonstration might supply the living pulse of a fictional character.
+- What could happen between these shots that happened in none of them?
+- Whose side are we on, and does that change?
+- What is the film pretending to be? A lesson, a newsreel, an advert, a letter, a test card, a confession?
+- What if the voice and the picture disagree?
+- Would one reel be enough, if its meaning really changed?
+- Could you tell someone the idea without mentioning an archive or a decade?
 
-Edit for the feeling the viewer asked for. In comedy, let a solemn explanation collide with an absurd consequence and give the reaction room. In horror, establish what should happen, then let a sound arrive before its cause. For tenderness, show someone taking an action they could only have learned from the other person. Find a different device when the material suggests one.
+Other people's answers: cast the other half of a conversation from a different film (*Dead Men Don't Wear Plaid*). Give one action to a hundred strangers (*Telephones*). Narrate real footage as if it proved something absurd (*Tribulation 99*). Invent a forgotten person, archive and all, and tell the audience at the end (*The Watermelon Woman*).
 
-Check the cut. What did the edit make happen that nobody filmed? If the only answer is that the clips share a topic, rethink who is acting on whom. If the words explain the entire premise, try letting a picture or sound carry a decision. A single reel can be enough when its meaning really changes.
+Search for what people do as well as what things are about: a pause before answering, a hand leaving a switch, a crowd looking up. Catalogues describe subjects and rarely mention what happens in the corner of the frame, so open things whose titles sound dull.
 
-Identify fiction in the film or its presentation. Distinguish original writing from found dialogue in the notes. Prefer staged performances, objects and anonymous figures for invented roles. Never use real people's private moments to imply sensitive events, diagnoses or approval. Preserve sources, rights checks and credits for every genre.
+Genres have habits you can keep or break. Comedy often lives in the reaction, so leave it room. Unease often comes from a sound that arrives before its cause. If the words explain the whole premise, try giving one decision to a picture.
+
+Then the part that isn't a matter of taste. Let the film or its presentation say it's fiction, and keep your own writing separate from found dialogue in your notes. Staged performances, objects and anonymous figures are the safest cast. Real people's private moments shouldn't be used to suggest something about them: an illness, a crime, an opinion they never gave. Sources, rights checks and credits work the same in every genre.
 
 ## Following a real story
 
-Begin with one thing that can be seen or heard. Write three private search leads, each coming at it from a different direction. A boy waves from a departing train. A railway clerk punches the last ticket of a shift. A station announcement addresses people on an empty platform. Search each action, the period vocabulary and the specific place or maker when known. A search idea is never evidence.
+Start with one thing that can be seen or heard, and come at it from several directions. For a village moved to make way for a reservoir, that might be the church being numbered stone by stone, the water company's own film about progress, the last school photograph, and the fishing guide to the lake. A lead like that is a guess to search with. It isn't evidence.
 
-Follow the record sideways. A frame may show a place name. A catalogue entry might identify the photographer, an adjacent reel, the date on a sound cylinder or a letter in another collection. Trace a second source through that detail. Separate what the record establishes from an interpretation. Keep competing dates visible until resolved. Never supply missing words, identities or a causal connection on the strength of a visual match.
+Then follow the records sideways. A frame shows a place name. An entry names the photographer, the next reel, the date scratched on a cylinder, a letter in another collection. Look for a second source through that detail. Keep what the record establishes apart from what you think it means, keep conflicting dates visible until one is settled, and don't let two pictures that look alike stand in for a connection nobody has shown.
 
-Keep a short private record for a factual piece. For each consequential claim or quotation, capture the actual wording, source URL, page or tape time, and any uncertainty. Check surrounding speech before cutting quotes. Reconstruction and metaphor should be legible as such. If a claim cannot be established, rewrite or remove it.
+For a factual film, keep a short private note for every claim and quotation that matters: the exact words, the link, the page or tape time, and anything uncertain. Listen to what was said before and after a quote before you cut it. If something is reconstructed or a metaphor, let it look like one. If a claim can't be established, change it or lose it.
 
-Review candidates as small stories. Which shot holds attention without an explanation? What can only be understood after the second image or sound? Where should the camera remain after the action is over? Try the strongest moment in two positions. Watch what the change does to the meaning.
+Look at your candidates as small stories. Which shot holds attention with no explanation? What only makes sense after the second image, or the sound? Try the strongest moment in two places and see what moving it does.
 
-When offering ideas, give each a working title, one real image or sound linked to the item, and what changes by the end. Vary the premise, perspective or way time works. Avoid asking people to choose between filters.
+When you're offering ideas, let them differ in premise, point of view or how time works, not only in mood. Give each a working title, one real item it would use, and what's different by the end.
 
-For a revision, translate the note into an edit that can be heard or seen. “Lonelier” might mean staying on the empty platform through the next announcement. “Too sentimental” might mean losing the score and retaining the station noise. Make a short comparison if a choice matters. Keep accepted notes in the project when useful. Carry preferences into other projects only at the person's request.
+When you're given a note, turn it into something you can see or hear. "Lonelier" might be a longer shot, one voice fewer, or the music gone. "Too sentimental" might be the same cut without its last line. If it could go two ways, cut both and let them choose. Their taste is theirs, so carry it into another project only if they ask.
 
 ## Looking beyond familiar clips
 
-Search for the thing that happens on screen. A family reel can catalogue a hammock at 01:02 under the title *Jim as a Baby*. For the future as people used to sell it, try a sales convention, model kitchen or dealer demonstration. Also look for home movies, school discussion films, screen tests and unused takes. A familiar event can have an unfamiliar vantage point.
+Search for the thing that happens on screen. A family reel can catalogue a hammock at 01:02 under the title *Jim as a Baby*. For the future as people used to sell it, try a sales convention, a model kitchen or a dealer demonstration. Home movies, school discussion films, screen tests and unused takes are all there, and a familiar event often has an unfamiliar vantage point.
 
 ```sh
 python3 "$AFM" scout hammock "backyard swing" --kind video --obscure --out backyard.json
 python3 "$AFM" scout dishwasher "sales training" --sources ia --obscure --commercial --out dealers.json
 ```
 
-The preference widens the candidate pool and ranks within each library and search phrase. Internet Archive film searches include additional home movies, outtakes and instructional records, including material outside the default collections. Look at the uploader, licence, subject, original credits and shot list before fetching anything. Never treat an upload as proof of ownership. Keep the same consent, licence and credit checks. When using other archives, format clues in titles can help even where no counts exist.
+`--obscure` widens the pool and ranks within each library and search phrase. On the Internet Archive it adds home movies, outtakes and instructional films from outside the default collections, so look harder at the uploader, licence, original credits and shot list before fetching. An upload isn't proof of ownership, and the consent, licence and credit checks are the same as always.
 
-Each result can give its reasons under `extra.discovery`. A count refers only to the archive’s download field for that copy. It cannot establish unique viewers or circulation elsewhere. Missing counts get no rarity bonus. Newly uploaded duplicates of famous films can have small counts. Check for another copy, inspect the frames and prefer a genuinely unexpected moment. If nothing fits, report the limit honestly and try a different action or collection.
+Each result gives its reasons under `extra.discovery`. A download count is only that archive's count for that copy. It can't show how many people have seen something, a missing count earns no bonus, and a new upload of a famous film can have a tiny one. So look for other copies, look at the frames, and go for the moment that surprises you. If nothing fits, say so and try a different action or collection.
 
-Use `--obscure` for one search or set `AFM_OBSCURE=1` for a session on request. Both `scout` and `search` accept `--no-obscure` to override it. Changing someone’s shell profile is unnecessary.
+Use `--obscure` for one search, or set `AFM_OBSCURE=1` for a session if asked. `--no-obscure` turns it off again. There's no need to change anyone's shell profile.

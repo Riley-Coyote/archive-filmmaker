@@ -45,6 +45,10 @@ You can ask to see the source material first, give the editor free rein, or come
 
 Each preview and finished cut gets its own folder. You can go back to the earlier ending. If you plan to use the film in an ad or client project, say so at the start so the editor can exclude noncommercial sources.
 
+## The film is yours
+
+The skill knows the archives, the rights and the tools. What the film is belongs to you and the agent you're working with. It has no house style: nothing is added to the footage unless somebody asks, words can be set in any typeface on the machine, and the [craft notes](references/craft.md) say what a choice tends to do without saying which one to make. The only firm rules are the ones other people depend on. The material is real, credits are paid, fiction isn't passed off as fact, and the film gets watched before it's handed over.
+
 ## Tell a story nobody filmed
 
 Ask for a feeling, a character or an impossible situation. The editor can write an original story, cast it from different films and build a new soundtrack from recorded sounds. Fiction is identified in the finished work. A request for a true story stays grounded in the records.
@@ -61,7 +65,7 @@ Ask for a feeling, a character or an impossible situation. The editor can write 
 
 > Find me something almost nobody has seen. Start with a home movie or an old sales film. Surprise me.
 
-In this source version, the editor can use `--obscure` with scout or search to explore a deeper pool of candidates. It looks for home movies, outtakes, classroom films and advertising. When the Internet Archive reports a download count, the shortlist shows it alongside other clues. Even a very low count tells us about only one copy. [How discovery works](references/story.md#looking-beyond-familiar-clips).
+The editor can use `--obscure` with scout or search to explore a deeper pool of candidates. It looks for home movies, outtakes, classroom films and advertising. When the Internet Archive reports a download count, the shortlist shows it alongside other clues. Even a very low count tells us about only one copy. [How discovery works](references/story.md#looking-beyond-familiar-clips).
 
 ## What you need
 
@@ -73,6 +77,7 @@ For local use, Python 3.12 is a good starting point. On the first edit, the assi
 
 - **Find the story.** [Scout](scripts/scout.py) searches several phrases at once, groups duplicate results and keeps links to the records. The [story guide](references/story.md) helps the editor follow details across collections.
 - **Choose the shots.** [Selects](scripts/selects.py) samples scenes and creates contact sheets with timecodes. It can find compositions with similar light and edges across different reels.
+- **Cut it your way.** Dissolves, moves, speed changes, grades and any typeface come from [one cut list](references/cutlist.md). A split screen or anything else built by hand comes in as a source and keeps the credits of whatever is inside it.
 - **Build the sound.** A fragment of a record can become a sustained score. The optional [audio tools](references/hearing.md) help compare passages, map a mix and check speech. The pictures come from archival material. A synthetic narrator is optional, requested explicitly and credited.
 - **Revise the cut.** [Make](scripts/make.py) reuses unchanged shots during editing, rebuilds affected dissolves and checks the finished file for missing frames and mismatched sound. Each version includes a review sheet, a timeline, source records and credits. Keep the project and its footage together for future edits.
 - **Save disk space.** A successful master export clears verified temporary shots automatically. Keep them for more edits with `--keep-cache`. See [shot cache](references/runtime.md#shot-cache) for a dry run and manual cleanup.
