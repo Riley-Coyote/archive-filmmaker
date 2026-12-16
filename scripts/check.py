@@ -197,14 +197,16 @@ def _lic_text(e):
 def cmd_credits(cut_path, out):
     cut, fps, sources, shots, base = C.load(cut_path)
     entries = archive_items(cut, sources)
-    made, built = [], []
+    made, named, built = [], [], []
     for n in used_sources(cut):
         raw = cut["sources"][n]
         if sources[n].ledger or not raw.get("made"):
             continue
         if sources[n].uses:     # its archive items carry the credits; it needs a line of its own only if it names one
             built.append(f"{raw['made']} ({', '.join(e['title'] for e in sources[n].uses)})")
-        line = raw.get("credit") or ("" if sources[n].uses else raw["made"])
+        else:
+            named.append(raw["made"])
+        line = raw.get("credit", "" if sources[n].uses else raw["made"])    # "credit": "" keeps it off the card
         if line and line not in made:
             made.append(line)
     licensed = [e for e in entries if e["rights"]["status"] in LICENSED]
@@ -237,7 +239,8 @@ def cmd_credits(cut_path, out):
     fl, conflict = film_licence(entries)
     what = "Footage and sound" if kinds == {"picture", "sound"} else ("Sound" if kinds == {"sound"} else "Footage")
     lines += ["", "## End credits", "",
-              "Include required credits on screen. Courtesy lines for public-domain libraries may stay in this document.", "", "```"]
+              "Show the lines that licences ask for in the film, long enough to read. Courtesy lines for public-domain "
+              "libraries may stay in this document.", "", "```"]
     if pd_libs:
         lines.append(f"{what} from {', '.join(pd_libs)}")
     lines += card
@@ -249,11 +252,12 @@ def cmd_credits(cut_path, out):
         lines += [f"**Problem:** {conflict}", ""]
     if fl:
         lines += [f"Share-alike material is in this cut, so the finished film itself must be released under {fl}: "
-                  f"say so on the end card and in the post, and don't add terms that stop others reusing it.", ""]
+                  f"say so in the film and in the post, and don't add terms that stop others reusing it.", ""]
     if any(e["rights"]["status"] == "nc" for e in entries):
         lines += ["Non-commercial material is in this cut: don't use it in ads, sponsored posts or paid work.", ""]
-    if made:
-        lines += ["Made for this film, not from an archive: " + "; ".join(made) + ". Say so on the closing card.", ""]
+    if named:
+        lines += ["Made for this film, not from an archive: " + "; ".join(named) + ". Say so in the film wherever "
+                  "someone could take it for the real thing, and always for a synthetic voice.", ""]
     if built:
         lines += ["Built for this film out of the archive items above: " + "; ".join(built) + ".", ""]
     if seen:

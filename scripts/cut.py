@@ -39,9 +39,9 @@ import fonts  # noqa: E402
 from look import probe  # noqa: E402
 
 VERSION = "1.1-beta.6"
-PLAIN = {"grade": "none", "grain": 0, "vignette": 0, "still_push": 1}
+PLAIN = {"grade": "none", "grain": 0, "vignette": 0, "still_push": 1, "levels_out": [0, 1]}
 # What versions before 1.1 beta 6 added when a cut list said nothing about it.
-BEFORE_BETA_6 = {"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05}
+BEFORE_BETA_6 = {"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05, "levels_out": [0.02, 0.965]}
 
 PREP = {
     "none": "",
@@ -189,10 +189,10 @@ def grade_vf(name, o):
     return vf
 
 
-def levels_lut(lo, hi, gamma=1.0, floor=0.02, ceil=0.965):
+def levels_lut(lo, hi, gamma=1.0, out=(0, 1)):
     x = np.arange(256, dtype=np.float32) / 255.0
     y = np.clip((x - lo) / max(hi - lo, 1e-3), 0, 1) ** gamma
-    y = floor + (ceil - floor) * y
+    y = out[0] + (out[1] - out[0]) * y
     return np.clip(y * 255 + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -272,6 +272,7 @@ class Reader:
         lv = d.get("levels", look.get("levels"))
         if lv in (None, False):
             return None
+        out = self.s.d.get("levels_out", look.get("levels_out", (0, 1)))
         if lv == "auto":
             samples = []
             if self.still is not None:
@@ -286,10 +287,10 @@ class Reader:
                     samples.append(img)
             Y = np.concatenate([cv2.cvtColor(x, cv2.COLOR_BGR2GRAY).ravel() for x in samples])
             lo, hi = np.percentile(Y, [0.5, 99.7]) / 255.0
-            return levels_lut(float(lo), float(hi))
+            return levels_lut(float(lo), float(hi), out=out)
         lo, hi = lv[0], lv[1]
         g = lv[2] if len(lv) > 2 else 1.0
-        return levels_lut(lo, hi, g)
+        return levels_lut(lo, hi, g, out)
 
     def _read_raw(self):
         b = self.proc.stdout.read(self.fsize)
@@ -592,7 +593,7 @@ def begun_before_beta_6(cut, base):
             continue
         if older:
             return ("earlier cuts of this film were made when the tool added its own grade, grain, dark corners and "
-                    f"a slow push on stills. It adds nothing now. To match them, put {json.dumps(missing)[1:-1]} in \"look\"")
+                    f"a slow push on stills, and softened levels. It adds nothing now. To match them, put {json.dumps(missing)[1:-1]} in \"look\"")
     return None
 
 

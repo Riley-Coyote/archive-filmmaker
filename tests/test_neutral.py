@@ -73,6 +73,12 @@ class Film(unittest.TestCase):
                                 cwd=self.project, capture_output=True, text=True).stdout
         self.assertIn("bt709", stored)
 
+    def test_levels_reach_black_and_white(self):
+        self.cut["shots"] = [{"src": "photo", "dur": 1, "levels": "auto"}]
+        photo = self.frame(self.render(), 0.5)
+        self.assertLess(photo.min(), 3)
+        self.assertGreater(photo.max(), 252)
+
     def test_the_older_look_on_request(self):
         self.cut["look"] = dict(cut.BEFORE_BETA_6)
         film = self.render()
@@ -96,7 +102,7 @@ class Film(unittest.TestCase):
         older.mkdir(parents=True)
         (older / "timeline.json").write_text(json.dumps(self.cut), encoding="utf-8")
         said = self.tool("cut", "plan", "cut.json")
-        self.assertIn('"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05', said)
+        self.assertIn(json.dumps(cut.BEFORE_BETA_6)[1:-1], said)
         self.cut["look"] = dict(cut.BEFORE_BETA_6)
         self.assertNotIn("To match them", self.tool("cut", "plan", "cut.json"))
 
@@ -132,6 +138,14 @@ class Film(unittest.TestCase):
         self.assertIn("non-commercial", self.tool("check", "rights", "cut.json", success=False))
         self.cut["sources"]["red"]["uses"] = ["one", "three"]
         self.assertIn('"uses" names three', self.tool("check", "rights", "cut.json", success=False))
+
+    def test_a_drawn_title_can_stay_off_the_credits(self):
+        self.cut["sources"]["photo"]["credit"] = ""
+        credits = self.tool("check", "credits", "cut.json")
+        card = credits.split("```")[1]
+        self.assertIn("a flat colour", card)
+        self.assertNotIn("a test card", card)
+        self.assertIn("a test card", credits)
 
     def test_one_credit_for_one_item(self):
         self.ledger(("one", "Pier at Noon", "by", "CC BY 4.0"))
