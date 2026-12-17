@@ -69,6 +69,10 @@ what each asks of the film.
 - Later Prelinger uploads (numeric ids like `1627NervousSystem`) often have no licence field.
   Items dated more than 95 years ago come back `PD?` with that reasoning (US publication before
   1931, as of 2026); later ones stay unclear and are refused.
+- The same film is often there several times, and one copy may carry its owner's public domain
+  mark. Search for it by title: `"title:(pharmacist)"` finds a 1946 film twice, once refused and
+  once `PD`. [Prelinger Archives asks for this](https://www.panix.com/~footage/prelarch.html): not
+  every film of theirs is free, and the marked copies are the ones to use.
 - MPEG-2 files from the Archive often start at 0.4–0.6 s instead of 0. `look.py` now measures
   scene cuts from the seek point, so its times match the cut list's; sheets were always right.
 - Old prints breathe: exposure jumps 10–20% from frame to frame. Add
