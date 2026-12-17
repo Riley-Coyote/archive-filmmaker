@@ -4,6 +4,7 @@
   python3 check.py film "Glass that grows.mp4" --sheet check.jpg --every 4
   python3 check.py rights cut.json        every source used is in the ledger with usable rights
   python3 check.py credits cut.json --out CREDITS.md
+  python3 check.py titles KEY             a film's own title cards, to read (a ledger key or a file)
 
 `film` prints length, size, frame rate, loudness (integrated, true peak, range), any black or
 silent stretches, and saves a contact sheet of the finished film to look at.
@@ -14,18 +15,23 @@ checked and credited like any other. It also says what the licences ask of the f
 items need credit, and the licence the film must carry if any item is share-alike.
 `credits` lists only the footage the cut actually uses, with each library's page and licence,
 the lines for the film's end credits, and a one-line version for a post's caption.
+`titles` saves a picture a second from a film's first two minutes and its last one, on sheets in titles/, large
+enough to read. Nothing reads them for you: open them and look for a copyright line.
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 
+import cv2
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cut as C  # noqa: E402
-from look import frame_at, grid, label  # noqa: E402
+from look import frame_at, grid, label, probe  # noqa: E402
 
 
 def used_sources(cut):
@@ -78,10 +84,45 @@ def cmd_film(path, sheet, every):
             if fr is not None:
                 tiles.append(label(fr, t))
             t += every
-        import cv2
         if not tiles or not cv2.imwrite(sheet, grid(tiles, 6), [cv2.IMWRITE_JPEG_QUALITY, 85]):
             sys.exit("Could not write review sheet.")
         print(f"  sheet: {sheet} ({len(tiles)} frames, every {every}s)")
+
+
+TITLES = "titles"       # the folder title sheets go in, beside footage
+
+
+def cmd_titles(what):
+    path, name = what, os.path.splitext(os.path.basename(what))[0]
+    if not os.path.isfile(what):
+        ledger = C.read_json("footage/ledger.json") if os.path.exists("footage/ledger.json") else []
+        path, name = next((e["file"] for e in ledger if e["key"] == what), None), what
+        if path is None:
+            sys.exit(f"{what} is neither a film here nor a key in footage/ledger.json. Run this from the project folder.")
+        if not os.path.isfile(path):
+            sys.exit(f"No film at {path}.")
+    info = probe(path)
+    if info["kind"] != "video":
+        sys.exit(f"{what} isn't a film, so it has no title cards. Look at its page instead.")
+    dur = info["duration"]
+    opening = [float(t) for t in range(math.ceil(min(dur, 120)))]
+    ending = [dur - t for t in range(60, 0, -1) if dur - t >= len(opening)]
+    os.makedirs(TITLES, exist_ok=True)
+    made = 0
+    for part, times in (("opening", opening), ("end", ending)):
+        tiles = [(t, label(fr, t)) for t in times if (fr := frame_at(path, t, 512)) is not None]
+        if times and not tiles:
+            print(f"  Couldn't read the {part}. Look at it another way before relying on these sheets.")
+        for i in range(0, len(tiles), 12):      # three across: whoever opens a sheet sees it at about this size
+            made += 1
+            out = f"{TITLES}/{name}-{made:02d}.jpg"
+            if not cv2.imwrite(out, grid([fr for _, fr in tiles[i:i + 12]], 3), [cv2.IMWRITE_JPEG_QUALITY, 90]):
+                sys.exit(f"Could not write {out}")
+            print(f"{out}  {part}, {tiles[i][0]:.0f}–{tiles[min(i + 11, len(tiles) - 1)][0]:.0f} s")
+    if not made:
+        sys.exit(f"No pictures could be read from {path}.")
+    print("Open them and look for a copyright line: ©, \"Copyright\" or \"Copr.\", often small, usually in the first minute "
+          "or the last few seconds. references/rights.md says what one means, and what it means when there isn't one.")
 
 
 LICENSED = ("by", "by-sa", "nc")
@@ -112,6 +153,15 @@ def film_licence(entries):
     return (f"CC BY-NC-SA {v}" if nc else f"CC BY-SA {v}"), None
 
 
+def _claim(e):
+    return e["rights"]["status"] == "pd-claimed" or e["rights"].get("claimed")
+
+
+def _someone_elses_word(e):
+    """Claims, and anything marked free by A/V Geeks, who collect prints: some of those have a copyright line in their titles."""
+    return _claim(e) or "avgeeks" in (e["rights"].get("basis") or "")
+
+
 def cmd_rights(cut_path):
     cut, fps, sources, shots, base = C.load(cut_path)
     commercial = bool(cut.get("commercial"))
@@ -132,7 +182,7 @@ def cmd_rights(cut_path):
     for n, e in items:
         r = e["rights"]
         st = r["status"]
-        claim = st == "pd-claimed" or r.get("claimed")
+        claim = _claim(e)
         ok = (st in ("pd", "cc0", "pd-claimed") + LICENSED) and (not claim or e.get("accepted_claim"))
         why = ""
         if ok and st == "nc" and commercial:
@@ -144,9 +194,13 @@ def cmd_rights(cut_path):
             bad += 1
         elif e not in used:
             used.append(e)
-    if any(e["rights"]["status"] == "pd-claimed" or e["rights"].get("claimed") for e in used):
+    if any(_claim(e) for e in used):
         print("~ was accepted at fetch on an uploader's word. If nobody opened its page then, do it before the film goes "
               "anywhere, or say that it still needs doing.")
+    unread = [e["key"] for e in used if e.get("kind") == "video" and _someone_elses_word(e)
+              and not os.path.exists(os.path.join(base, TITLES, f"{e['key']}-01.jpg"))]
+    if unread:
+        print(f"• no title sheets yet for {', '.join(unread)}: `check titles KEY` shows whether a film carries a copyright line")
     unused = [n for n in cut.get("sources", {}) if n not in used_sources(cut)]
     if unused:
         print(f"(declared but unused: {', '.join(unused)})")
@@ -297,7 +351,7 @@ def cmd_credits(cut_path, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("film", "rights", "credits"))
+    ap.add_argument("cmd", choices=("film", "rights", "credits", "titles"))
     ap.add_argument("path")
     ap.add_argument("--sheet")
     ap.add_argument("--every", type=float, default=4.0)
@@ -307,6 +361,8 @@ def main():
         cmd_film(a.path, a.sheet, a.every)
     elif a.cmd == "rights":
         cmd_rights(a.path)
+    elif a.cmd == "titles":
+        cmd_titles(a.path)
     else:
         cmd_credits(a.path, a.out)
 

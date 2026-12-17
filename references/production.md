@@ -66,6 +66,7 @@ python3 "$AFM" look probe footage/KEY/FILE                             # size, r
 python3 "$AFM" look sheet FILE --from 60 --to 240 --every 2 --out sheet.jpg
 python3 "$AFM" look scenes FILE --out shots.jpg                        # where the film's own cuts are
 python3 "$AFM" look frames FILE 92.5 140 --out stills                  # full size
+python3 "$AFM" check titles KEY                                        # the opening and the end, large enough to read
 ```
 
 Open what they make and look. The times on a sheet are source times, so in and out points come straight off it. Watch for burned-in titles, credits, watermarks and logos, and for faces you can't use. Check the size against what you need: a 640×480 film will fill a screen softly, or sit smaller and sharper; a 300-pixel museum thumbnail won't do either.
