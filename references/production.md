@@ -136,6 +136,7 @@ python3 "$AFM" check credits cut.json --out CREDITS.md
 
 - **Someone else's work inside a free film.** A NASA video, public domain as a whole, held a photographer's watermarked snowflakes, stock footage and an interview. Look at sheets of the whole item, not only the part you want.
 - **An uploader's word.** A modern TV series was marked public domain on the Internet Archive. That's why claims carry a `?`.
+- **A copyright line on the film itself.** Four of about 130 films in one project were free according to their pages and had a copyright notice on their own title cards. It came out on the last night, and all four had to be replaced. `check titles` shows it on the first.
 - **Score by numbers.** Music picked for its key and tempo, minor and slow, came across as upbeat and happy because the track had a steady beat.
 - **A date from memory.** A narrator said "on the second day" of a flight. The record showed it was launch day.
 - **Words over a busy picture.** A caption over a fine lattice couldn't be read, and in the square version it sat on the subject. `cut frames` shows this before a render.
