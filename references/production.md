@@ -132,6 +132,16 @@ python3 "$AFM" check credits cut.json --out CREDITS.md
 
 `CREDITS.md` has an **End credits** block. The lines that licences ask for belong in the film, long enough to read: about 1.5 seconds a line. With a lot of them, let them scroll, or show a short card that points to the full list in the post. Courtesy credits for public-domain libraries can stay in the document. If any item is share-alike, the film and the post both need to name the film's licence.
 
+### Show it to someone who's been told nothing
+
+After enough passes you stop seeing your own film. A fresh agent hasn't seen it at all. Give it contact sheets at two pictures a second and a plain written account of the sound, and nothing about what you meant. Ask it to tell the story back, and to say where it got lost, where it sagged, and what looks like a mistake. What you do about it is still up to you.
+
+```sh
+python3 "$AFM" look sheet "Title.mp4" --from 0 --to 20 --every 0.5 --out cold-1.jpg    # then 20 to 40, and on
+```
+
+Check each sound against the picture it sits under, too.
+
 ## What went wrong before
 
 - **Someone else's work inside a free film.** A NASA video, public domain as a whole, held a photographer's watermarked snowflakes, stock footage and an interview. Look at sheets of the whole item, not only the part you want.
