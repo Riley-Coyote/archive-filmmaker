@@ -38,7 +38,7 @@ sys.path.insert(0, HERE)
 import fonts  # noqa: E402
 from look import probe  # noqa: E402
 
-VERSION = "1.1-beta.6"
+VERSION = "1.1-beta.7"
 PLAIN = {"grade": "none", "grain": 0, "vignette": 0, "still_push": 1, "levels_out": [0, 1]}
 # What versions before 1.1 beta 6 added when a cut list said nothing about it.
 BEFORE_BETA_6 = {"grade": "natural", "grain": 0.35, "vignette": 0.25, "still_push": 1.05, "levels_out": [0.02, 0.965]}

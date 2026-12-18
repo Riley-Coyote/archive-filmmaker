@@ -3,7 +3,7 @@ name: archive-filmmaker
 description: Make films from real archive footage, photographs and sound, with no image or video generators. Original fiction, visual essays, documentaries, comedies, trailers, promos and social clips. Searches seventeen open libraries, checks rights and logs credits, then cuts, scores and renders a finished MP4. Use whenever someone wants a film, video, trailer or clip made from found, vintage, historical, stock or public-domain material, wants footage, photos or sounds found and credited, wants to see what the archives hold, or has a cut to revise or compare, even if they never say "archive".
 license: MIT
 metadata:
-  version: "1.1-beta.6"
+  version: "1.1-beta.7"
 ---
 
 # Archive Filmmaker
