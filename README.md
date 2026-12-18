@@ -127,12 +127,14 @@ From the repository root, make an uploadable ZIP of the current commit. The comm
 git archive --format=zip --prefix=archive-filmmaker/ -o ../archive-filmmaker.zip HEAD SKILL.md LICENSE agents assets references scripts
 ```
 
-To run the offline export tests after initial setup, use the following commands from the repository root.
+To run the offline tests, set up once from the repository root, then run them with the Python that setup installed. Another Python may not have the libraries, and then three of the test files are skipped while the run still says OK.
 
 ```sh
 python3 scripts/afm.py setup
-python3 -m unittest discover -s tests -v
+~/.local/share/archive-filmmaker/venv/bin/python -m unittest discover -s tests -v
 ```
+
+If you set `AFM_HOME`, that Python is in `$AFM_HOME/venv` instead.
 
 ## Credits
 
