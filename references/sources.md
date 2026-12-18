@@ -57,8 +57,10 @@ what each asks of the film.
 - Item: `https://archive.org/metadata/<identifier>` gives files and metadata. The scripts pick the
   original upload (best quality), usually MPEG-2 or MPEG-4; derivatives (`.mp4` h.264, `.ogv`)
   are smaller.
-- Trusted collections: `prelinger`, `fedflix`, `avgeeks`, `nasa`; identifiers starting
-  `gov.archives.` (US National Archives). Elsewhere a PD licence is an uploader's claim (`PD?`).
+- Trusted collections: `prelinger`, `fedflix`, `nasa`; identifiers starting `gov.archives.`
+  (US National Archives). Elsewhere a PD licence is an uploader's claim (`PD?`). That includes
+  A/V Geeks: it collects prints and marks its own uploads free, and some of those have a
+  copyright line in their titles, so read them with `check titles` first.
 - Good searches: film titles, "educational film", sponsors ("Bell System", "Encyclopaedia
   Britannica Films", "Coronet"), subjects plus decade.
 - Film searches look only in the curated film collections (Prelinger, A/V Geeks, FedFlix,

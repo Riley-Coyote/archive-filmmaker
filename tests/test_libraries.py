@@ -87,6 +87,17 @@ class LibraryTests(unittest.TestCase):
                 self.assertIn("NYPL_API_TOKEN", log)
             req.assert_not_called()
 
+    def test_av_geeks_marks_are_a_claim_to_check(self):
+        mark = "http://creativecommons.org/publicdomain/mark/1.0/"
+        geeks = S._ia_rights({"identifier": "FilmA", "licenseurl": mark, "collection": ["avgeeks", "ephemera"]})
+        prelinger = S._ia_rights({"identifier": "FilmB", "licenseurl": mark, "collection": ["prelinger"]})
+        old = S._ia_rights({"identifier": "FilmC", "collection": ["avgeeks"], "date": "1926"})
+        new = S._ia_rights({"identifier": "FilmD", "collection": ["avgeeks"], "date": "1956"})
+        self.assertEqual(geeks[0], "pd-claimed")
+        self.assertEqual(prelinger[0], "pd")
+        self.assertEqual(old[0], "pd-claimed")
+        self.assertEqual(new[0], "unclear")
+
     def test_freesound_fallback_preserves_provider_and_rights(self):
         good = dict(id="1", provider="freesound", license="by", license_version="4.0",
                     foreign_landing_url="https://freesound.org/recording", title="whistle")

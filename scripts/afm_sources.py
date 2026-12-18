@@ -333,7 +333,10 @@ def search_europeana(query, kind="any", limit=10):
 # ---------------------------------------------------------------- Internet Archive
 
 # Collections whose public-domain statements come from the archivist, not a casual uploader.
-IA_TRUSTED = {"prelinger", "fedflix", "avgeeks", "nasa"}
+# A/V Geeks collects prints and marks its own uploads free, and some of those have a copyright
+# line in their titles, so its marks are a claim to check. Its dates still count for age (below).
+IA_TRUSTED = {"prelinger", "fedflix", "nasa"}
+IA_DATED = IA_TRUSTED | {"avgeeks"}
 _IA_MEDIATYPE = {"video": "movies", "audio": "audio", "image": "image"}
 
 
@@ -344,6 +347,7 @@ def _ia_rights(meta: dict):
                                  else [meta.get("collection") or ""])}
     ident = str(meta.get("identifier", ""))
     trusted = bool(cols & IA_TRUSTED) or ident.startswith("gov.archives.")
+    dated = trusted or bool(cols & IA_DATED)
     licfields = {}
     if lic:
         status, basis, licfields = _rights_from_uri(lic)
@@ -357,7 +361,7 @@ def _ia_rights(meta: dict):
         status, basis = "pd", "US National Archives upload (US federal government work)"
     real = sorted(c for c in cols if c and not c.startswith("fav-"))  # fav-* are visitors' favourites lists
     where = f"collections: {', '.join(real)[:80]}"
-    if status == "unclear" and trusted:
+    if status == "unclear" and dated:
         # Many later Prelinger uploads carry no licence field. Age decides those: US works published
         # more than 95 years ago are public domain (1930 works entered it on 1 January 2026).
         yr = re.search(r"\b(1[89]\d\d)\b", _text(meta.get("date") or meta.get("year") or ""))
