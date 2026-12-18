@@ -24,7 +24,7 @@ CORE = ["numpy>=1.24,<3", "opencv-python-headless>=4.8,<6", "Pillow>=10,<14"]
 AUDIO = ["onnxruntime>=1.17,<2", "tokenizers>=0.19,<1", "matplotlib>=3.8,<4"]
 TOOLS = "fetch look cut sound deliver check listen hear selects make fonts".split()
 QUICK = ["search", "scout", "cleanup"]      # these need no installed libraries
-VERSION = "1.1-beta.6"
+VERSION = "1.1-beta.7"
 
 
 def run(args, **kwargs):

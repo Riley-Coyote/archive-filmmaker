@@ -41,8 +41,8 @@ unusual, ask the person to check with someone qualified.
   public-domain template, a Flickr photo found through Openverse. Usually right for old
   material, sometimes very wrong (a modern TV series marked public domain was found on the
   Internet Archive; Flickr has re-uploads of other people's photos under CC licences). Judge it:
-  date, origin, credits, a copyright notice in the titles, whether the uploader plausibly made
-  it. Fetch with `--accept-claimed` only when you'd defend it.
+  date, origin, credits, a copyright notice in [the titles](#what-a-films-titles-say), whether
+  the uploader plausibly made it. Fetch with `--accept-claimed` only when you'd defend it.
 
 A CC licence on Commons is normally the author's own grant ("own work") or a Flickr import that
 Commons' licence reviewers checked, so those are used as stated. Public-domain templates on
@@ -50,6 +50,33 @@ Commons stay `PD?` because they are the uploader's legal judgement, not a grant.
 
 "Public domain" usually means in the United States. Some items are public domain in the US but not
 elsewhere (rightsstatements.org "No Copyright – United States"); the basis says so when it's known.
+
+### What a film's titles say
+
+`check titles KEY` puts a film's opening and its end on sheets you can read. The page can say
+free while the film says "Copyright 1948": the mark on a page was put there by whoever uploaded
+that copy, and not always by the owner.
+
+- **The wrong title, or none.** A page can name the wrong film. One reel filed as a 1956 amusement
+  park film was a soul band on a stage, years later, with no titles at all. If the title card
+  doesn't say what the page says, you don't know what you have.
+- **A copyright line** on a US film from before 1964 isn't the end of the story. The copyright had
+  to be renewed in its 28th year, and if it wasn't, it ended. But don't assume that: look it up, or
+  use another film. For films from 1964 on, renewal was automatic.
+  - Renewals up to 1977 are in printed lists, a book or two for each year. This
+    [guide links to all of them](https://onlinebooks.library.upenn.edu/cce/), and the film volumes
+    can be searched as text. From 1978 they're in
+    [the Copyright Office's own records](https://publicrecords.copyright.gov).
+  - Search by title, then read the entry. The same title may be another film, or a later edition of
+    this one: the first date in the entry says which.
+- **No copyright line** on a US film published before 1978 generally means it's in the public
+  domain. That only holds for a whole copy. A print that has lost its titles, or Part II of
+  something, can't tell you.
+
+Films first published outside the US follow other rules. Sources: the US Copyright Office's
+[Circular 15a](https://www.copyright.gov/circs/circ15a.pdf) on renewal, and
+[Cornell's public domain table](https://guides.library.cornell.edu/copyright/publicdomain), which
+has every case by date.
 
 ## How to credit
 

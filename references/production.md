@@ -66,6 +66,7 @@ python3 "$AFM" look probe footage/KEY/FILE                             # size, r
 python3 "$AFM" look sheet FILE --from 60 --to 240 --every 2 --out sheet.jpg
 python3 "$AFM" look scenes FILE --out shots.jpg                        # where the film's own cuts are
 python3 "$AFM" look frames FILE 92.5 140 --out stills                  # full size
+python3 "$AFM" check titles KEY                                        # the opening and the end, large enough to read
 ```
 
 Open what they make and look. The times on a sheet are source times, so in and out points come straight off it. Watch for burned-in titles, credits, watermarks and logos, and for faces you can't use. Check the size against what you need: a 640×480 film will fill a screen softly, or sit smaller and sharper; a 300-pixel museum thumbnail won't do either.
@@ -131,10 +132,21 @@ python3 "$AFM" check credits cut.json --out CREDITS.md
 
 `CREDITS.md` has an **End credits** block. The lines that licences ask for belong in the film, long enough to read: about 1.5 seconds a line. With a lot of them, let them scroll, or show a short card that points to the full list in the post. Courtesy credits for public-domain libraries can stay in the document. If any item is share-alike, the film and the post both need to name the film's licence.
 
+### Show it to someone who's been told nothing
+
+After enough passes you stop seeing your own film. A fresh agent hasn't seen it at all. Give it contact sheets at two pictures a second and a plain written account of the sound, and nothing about what you meant. Ask it to tell the story back, and to say where it got lost, where it sagged, and what looks like a mistake. What you do about it is still up to you.
+
+```sh
+python3 "$AFM" look sheet "Title.mp4" --from 0 --to 20 --every 0.5 --out cold-1.jpg    # then 20 to 40, and on
+```
+
+Check each sound against the picture it sits under, too.
+
 ## What went wrong before
 
 - **Someone else's work inside a free film.** A NASA video, public domain as a whole, held a photographer's watermarked snowflakes, stock footage and an interview. Look at sheets of the whole item, not only the part you want.
 - **An uploader's word.** A modern TV series was marked public domain on the Internet Archive. That's why claims carry a `?`.
+- **A copyright line on the film itself.** Four of about 130 films in one project were free according to their pages and had a copyright notice on their own title cards. It came out on the last night, and all four had to be replaced. `check titles` shows it on the first.
 - **Score by numbers.** Music picked for its key and tempo, minor and slow, came across as upbeat and happy because the track had a steady beat.
 - **A date from memory.** A narrator said "on the second day" of a flight. The record showed it was launch day.
 - **Words over a busy picture.** A caption over a fine lattice couldn't be read, and in the square version it sat on the subject. `cut frames` shows this before a render.

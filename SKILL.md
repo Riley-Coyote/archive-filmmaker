@@ -3,7 +3,7 @@ name: archive-filmmaker
 description: Make films from real archive footage, photographs and sound, with no image or video generators. Original fiction, visual essays, documentaries, comedies, trailers, promos and social clips. Searches seventeen open libraries, checks rights and logs credits, then cuts, scores and renders a finished MP4. Use whenever someone wants a film, video, trailer or clip made from found, vintage, historical, stock or public-domain material, wants footage, photos or sounds found and credited, wants to see what the archives hold, or has a cut to revise or compare, even if they never say "archive".
 license: MIT
 metadata:
-  version: "1.1-beta.6"
+  version: "1.1-beta.7"
 ---
 
 # Archive Filmmaker
@@ -71,7 +71,7 @@ These searches only show the commands. Give each of yours its own output name. T
 
 Some collections will have nothing, refuse, or want a key. That's normal: carry on with the others and don't report it as a fault. If it's the collection they asked for, say what's missing and what you used instead; if they asked for one source only, stay with it. When nothing comes back, try a simpler phrase or another library. Internet Archive and NASA are good for footage, the Met and Cleveland for images, Openverse for sound, and [sources.md](references/sources.md) says what each one holds. A 403 is a refusal and a 429 means wait. Retrying helps neither, and neither is a reason to relax a rights check. Never ask for a key or a password in chat.
 
-Read each item's own page: where it came from, its credits, and whether someone else's music, footage or watermark is inside it. Then look. `selects` makes contact sheets from all the way through every film, at different moments each time, so run it more than once. `--from` and `--span` go in close on one stretch, and `--match key@seconds` finds shots with similar light and shape in the other sources. It also says when a film has black edges printed in, and how to leave them out. Check movement and shot boundaries in the original. For sound you can't hear, use a transcript and measurements.
+Read each item's own page: where it came from, its credits, and whether someone else's music, footage or watermark is inside it. A film's own titles can disagree with its page: `check titles KEY` puts the opening and the end on sheets large enough to read. Then look. `selects` makes contact sheets from all the way through every film, at different moments each time, so run it more than once. `--from` and `--span` go in close on one stretch, and `--match key@seconds` finds shots with similar light and shape in the other sources. It also says when a film has black edges printed in, and how to leave them out. Check movement and shot boundaries in the original. For sound you can't hear, use a transcript and measurements.
 
 ## Cut
 
